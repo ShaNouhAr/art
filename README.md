@@ -8,7 +8,12 @@
 
 - Réglages, 30 filtres et 50 effets (WebGL2)
 - Détourage, effacement d'objets, agrandissement jusqu'à ×4, retouche portrait, couleur des cheveux
-- Collage, 12 modèles, texte, 1591 stickers, formes, cadres, dessin
+- Collage, 12 modèles, texte, 1591 stickers, formes, cadres, dessin, QR codes
+- Animation des photos, textes et stickers, exportée en GIF ou en vidéo MP4
+- Anonymisation : visages repérés automatiquement, puis floutés, pixelisés ou cachés
+- Traitement par lot : même style, même format et même filigrane sur plusieurs photos, téléchargées en ZIP
+- Style copié d'un projet à l'autre, palette de couleurs tirée d'une photo
+- Photo d'identité 35 × 45 mm et planche 10 × 15 cm (conformité officielle non garantie)
 - Calques, masques, modes de fusion, recadrage et perspective
 - Export JPEG, PNG ou WebP
 - Compte administrateur local, et connexion Google facultative réservée à une liste d'e-mails, le tout réglé dans un panel

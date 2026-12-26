@@ -1,6 +1,7 @@
 // Petites briques d'interface.
 import { ICONS } from './icons.gen.js';
 import { clamp } from './state.js';
+import { anime, glide, calme } from './mouv.js';
 export function h(tag, props, ...kids) {
   const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div'); if (cls.length) e.className = cls.join(' ');
   for (const [k, v] of Object.entries(props || {})) {
@@ -29,7 +30,7 @@ export const reveal = el => { const r = el?.closest('.rail'); if (r) r.scrollTo(
 export function seg(opts, val, fn) {
   const r = h('.seg', { role: 'group' });
   const paint = v => [...r.children].forEach(b => b.setAttribute('aria-pressed', String(b._id === v)));
-  for (const o of opts) { const b = h('button', { type: 'button', 'aria-label': o.label, title: o.label, onclick: () => { paint(o.id); fn(o.id); } }, o.icon ? icon(o.icon) : o.label); b._id = o.id; r.append(b); }
+  for (const o of opts) { const b = h('button', { type: 'button', 'aria-label': o.label, title: o.label, onclick: () => { const old = r.querySelector('[aria-pressed=true]'); paint(o.id); glide(old, b); fn(o.id); } }, o.icon ? icon(o.icon) : o.label); b._id = o.id; r.append(b); }
   paint(val); r.set = paint; return r;
 }
 
@@ -77,6 +78,9 @@ export function dial({ label, min = -100, max = 100, step = 1, value = 0, def = 
 export const SWATCHES = ['#ffffff', '#c9ccd1', '#7a7d85', '#111214', '#e5202b', '#ff5a36', '#ff9f1c', '#ffd23f', '#b5d92c', '#1f9d55', '#0fa3a3', '#39b6ff', '#2b5bff', '#1b2a6b', '#7b3ff2', '#c13bd6', '#ff4f9a', '#ffc2d1', '#f3d9b8', '#8a5a3b'];
 export const GRADS = [['#ff5a36', '#ffd23f'], ['#2b5bff', '#39e0ff'], ['#7b3ff2', '#ff4f9a'], ['#0b0b2a', '#3b2bb8', '#ff7a59'], ['#0fa3a3', '#d5f27a'], ['#ffc2d1', '#c7d5ff'], ['#111214', '#5a5f6b'], ['#f7f3ea', '#e2c9a6'], ['#e5202b', '#7a0f3c'], ['#c3f0e0', '#fff3b0', '#ffc2d1']];
 const recent = () => { try { return JSON.parse(localStorage.recentColors || '[]'); } catch { return []; } };
+/** Palette gardée par l'outil Palette, proposée dans tous les choix de couleur. */
+export const palettes = () => { try { return JSON.parse(localStorage.palette || '[]'); } catch { return []; } };
+export const setPalette = a => { localStorage.palette = JSON.stringify(a); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** Rangée de couleurs. o : {none, grads, pick} */
 export function colors(val, fn, o = {}) {
@@ -86,6 +90,7 @@ export function colors(val, fn, o = {}) {
     if (o.none) add(null, {}, 'Aucune', icon('ph:prohibit'));
     const inp = h('input', { type: 'color', value: typeof val === 'string' ? val : '#2b5bff', 'aria-label': 'Couleur personnalisée', oninput: e => { val = e.target.value; fn(val); mark(); }, onchange: e => { const a = [e.target.value, ...recent().filter(c => c !== e.target.value)].slice(0, 6); localStorage.recentColors = JSON.stringify(a); } });
     r.append(h('label.sw.custom', { title: 'Couleur personnalisée' }, icon('ph:eyedropper'), inp));
+    const mine = palettes(); mine.forEach(c => add(c, { background: c }, 'Ma palette ' + c)); if (mine.length) r.append(h('i.vsep', { 'aria-hidden': 'true' }));
     if (o.auto) o.auto.forEach(c => add(c, { background: c }, 'Couleur de la photo ' + c));
     recent().forEach(c => add(c, { background: c }, c));
     SWATCHES.forEach(c => add(c, { background: c }, c));
@@ -111,15 +116,17 @@ export const busy = {
 };
 export function dialog(title, body, actions = []) {
   const d = h('dialog.dlg', { 'aria-label': title }, h('header', {}, h('h2', {}, title), btn('Fermer', 'ph:x', () => d.close(), 'ibtn')), h('.dbody', {}, body), actions.length > 0 && h('footer', {}, actions));
-  d.addEventListener('close', () => { d.remove(); d.onclosed?.(); }); d.addEventListener('click', e => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d;
+  // La fenêtre est fermée tout de suite ; seule son image reste le temps de disparaître.
+  d.addEventListener('close', () => { if (calme()) d.remove(); else { d.inert = true; d.setAttribute('aria-hidden', 'true'); d.classList.add('sort'); d.setAttribute('open', ''); setTimeout(() => d.remove(), 150); } d.onclosed?.(); }); d.addEventListener('click', e => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d;
 }
 export function menu(anchor, items) {
   document.querySelector('.menu')?.remove();
   const m = h('.menu', { role: 'menu' }, items.filter(Boolean).map(([l, ic, fn, cls]) => h('button', { type: 'button', role: 'menuitem', class: cls, onclick: () => { close(); fn(); } }, icon(ic), l)));
-  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc, true); };
+  const close = () => { m.inert = true; m.classList.remove('menu'); m.classList.add('menu-sort'); anime(m, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], 110).then(() => m.remove()); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc, true); };
   const out = e => { if (!m.contains(e.target)) close(); }, esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); anchor.focus(); } };
   document.body.append(m); const r = anchor.getBoundingClientRect(), w = m.offsetWidth, hh = m.offsetHeight;
   m.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px'; m.style.top = (r.bottom + 6 + hh > innerHeight ? Math.max(8, r.top - hh - 6) : r.bottom + 6) + 'px';
+  m.style.transformOrigin = r.bottom + 6 + hh > innerHeight ? '100% 100%' : '100% 0'; anime(m, [{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], 160);
   setTimeout(() => { addEventListener('pointerdown', out, true); addEventListener('keydown', esc, true); }); m.firstChild?.focus();
 }
 /** Ouvre le sélecteur de fichiers. */

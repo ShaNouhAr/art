@@ -1,7 +1,8 @@
 // Écran d'édition : barres, rail d'outils contextuel, cycle de vie des outils.
 import { ed, on, emit, clone, commit, go, selected, layer, target, baseLayer, select, removeLayer, addLayer, uid, changed, saveNow, bmp, isTouch } from './state.js';
 import { h, icon, btn, round, rail, toast, menu, reveal } from './ui.js';
-import { initStage, render, fit } from './stage.js';
+import { initStage, render, fit, fondu } from './stage.js';
+import { anime, sort, entre } from './mouv.js';
 import { renderDoc, dropCaches } from './render.js';
 
 const TOOLS = new Map();
@@ -20,7 +21,7 @@ export function startTool(t) {
   const cmp = t.compare !== false && h('button.ibtn', { type: 'button', 'aria-label': 'Maintenir pour comparer', title: 'Maintenir pour comparer' }, icon('ph:square-split-horizontal'));
   if (cmp) { const d0 = () => { if (cur !== t || cmp._d) return; cmp._d = ed.doc; ed.doc = clone(snap.doc); ed.tool.compare = true; t.onCompare?.(true); render(); }, d1 = () => { if (!cmp._d) return; ed.doc = cmp._d; cmp._d = null; ed.tool.compare = false; t.onCompare?.(false); render(); }; cmp.addEventListener('pointerdown', e => { cmp.setPointerCapture(e.pointerId); d0(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cmp.addEventListener(n, d1); cmp.addEventListener('contextmenu', e => e.preventDefault()); }
   panel.replaceChildren(h('.phead', {}, btn('Annuler', 'ph:x', () => endTool(false), 'ibtn'), h('h2', {}, t.title), h('.pact', {}, t.actions, cmp), ok), body);
-  root.classList.add('tooling'); root.classList.toggle('wide', !!t.tall); panel.hidden = false; dock.hidden = true;
+  root.classList.add('tooling'); root.classList.toggle('wide', !!t.tall); entre(panel); dock.hidden = true;
   t.el = body; t.body?.(body); emit('tool'); render(); return body;
 }
 export async function endTool(ok, silent) {
@@ -31,7 +32,8 @@ export async function endTool(ok, silent) {
   if (cur !== t) return;
   cur = null; ed.tool = null; t.done?.(ok);
   if (!ok) { ed.doc = snap.doc; ed.sel = layer(snap.sel) ? snap.sel : null; }
-  panel.hidden = true; dock.hidden = false; root.classList.remove('tooling', 'wide');
+  if (ok) { navigator.vibrate?.(8); anime(panel.querySelector('.ok'), [{ transform: 'none' }, { transform: 'scale(1.18)' }, { transform: 'none' }], 150); }
+  sort(panel); dock.hidden = false; root.classList.remove('tooling', 'wide');
   emit('select'); emit('tool');
   if (ok && sig(ed.doc) !== sig(snap.doc)) commit(); else render();
 }
@@ -50,13 +52,12 @@ export async function openTool(id, arg) {
 }
 
 /* ---------- rail contextuel ---------- */
-const PHOTO = ['crop', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'liquify', 'clone', 'upscale'];
-const MAIN = ['crop', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', '|', 'addphoto', 'text', 'stickers', 'shapes', 'draw', '|', 'frame', 'bg', 'format', 'expose', '|', 'liquify', 'clone', 'upscale'];
+const MAIN = ['crop', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'anon', '|', 'addphoto', 'text', 'stickers', 'shapes', 'draw', 'qr', '|', 'anime', 'style', 'palette', '|', 'frame', 'bg', 'format', 'expose', '|', 'liquify', 'clone', 'upscale', 'identite'];
 const CTX = {
-  image: ['replace', 'cutout', 'mask', 'cropshape', 'adjust', 'looks', 'fx', 'crop', '|', 'outline', 'shadow', 'blend', '|', 'erase', 'portrait', 'hair', 'liquify', 'clone', 'upscale', 'mysticker'],
-  slot: ['replace', 'swap', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'flip', 'turn'],
-  text: ['edit', 'font', 'color', 'textstyle', 'spacing', 'curve', 'textbox', '|', 'outline', 'shadow', 'blend'],
-  shape: ['shapefill', 'shapeline', 'shapes', '|', 'shadow', 'blend'],
+  image: ['replace', 'cutout', 'mask', 'cropshape', 'adjust', 'looks', 'fx', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'erase', 'portrait', 'hair', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
+  slot: ['replace', 'swap', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
+  text: ['edit', 'font', 'color', 'textstyle', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
+  shape: ['shapefill', 'shapeline', 'shapes', 'anime', '|', 'shadow', 'blend'],
 };
 function item(id) {
   if (id === '|') return h('span.sep');
@@ -65,8 +66,8 @@ function item(id) {
 }
 function paintDock() {
   if (!ed.doc) return; const s = selected();
-  const collage = ed.doc.collage && !s; let ids = s ? (s.slot ? (s.bmp ? CTX.slot : ['replace']) : CTX[s.type]) : collage ? ['layout', 'colstyle', 'format', 'bg', '|', 'text', 'stickers', 'shapes', 'draw', 'addphoto', '|', 'frame'] : MAIN;
-  if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'stickers', 'shapes', 'draw', '|', 'bg', 'format', 'frame'];
+  const collage = ed.doc.collage && !s; let ids = s ? (s.slot ? (s.bmp ? CTX.slot : ['replace']) : s.qr ? ['qr', 'cropshape', 'anime', '|', 'outline', 'shadow', 'blend', 'mysticker'] : CTX[s.type]) : collage ? ['layout', 'colstyle', 'format', 'bg', '|', 'text', 'stickers', 'shapes', 'draw', 'addphoto', 'qr', '|', 'anime', 'style', 'palette', 'frame'] : MAIN;
+  if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'stickers', 'shapes', 'draw', 'qr', '|', 'bg', 'format', 'frame', 'anime'];
   const r = rail(ids.map(item)); ctxbar.replaceChildren();
   if (s) {
     const a = ed.doc.layers, i = a.indexOf(s);
@@ -85,7 +86,7 @@ export function dup() { const s = selected(); if (!s || s.slot) return; const c 
 
 /* ---------- calques ---------- */
 let layersOpen = false;
-export function toggleLayers(v = !layersOpen) { layersOpen = v; root.classList.toggle('withlayers', v); layersBox.hidden = !v; if (v) paintLayers(); }
+export function toggleLayers(v = !layersOpen) { layersOpen = v; root.classList.toggle('withlayers', v); if (v) { entre(layersBox); paintLayers(); } else sort(layersBox); }
 let thT;
 function paintLayers() { clearTimeout(thT); thT = setTimeout(paintLayersNow, 60); }
 function paintLayersNow() {
@@ -113,7 +114,7 @@ function dragRow(row, l) {
 export function initEditor(el, { home, exportDoc }) {
   root = el;
   nameEl = h('input.name', { 'aria-label': 'Nom du projet', maxLength: 60, onchange: e => { ed.doc.name = e.target.value.trim() || 'Sans titre'; ed.hist.forEach(d => d.name = ed.doc.name); saveNow(); }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } });
-  const hist = async d => { if (cur?.undo && d < 0 && cur.undo()) return; if (cur) { if (d < 0) endTool(false); return; } if (!go(d)) return; };
+  const hist = async d => { if (cur?.undo && d < 0 && cur.undo()) return; if (cur) { if (d < 0) endTool(false); return; } if (ed.hi + d < 0 || ed.hi + d >= ed.hist.length) return; fondu(); go(d); anime((d < 0 ? undoB : redoB).firstChild, [{ transform: 'none' }, { transform: `rotate(${d * 50}deg)` }, { transform: 'none' }], 280); };
   undoB = btn('Annuler l’action', 'ph:arrow-u-up-left', () => hist(-1), 'ibtn'); redoB = btn('Rétablir', 'ph:arrow-u-up-right', () => hist(1), 'ibtn');
   top = h('header.top', {}, btn('Accueil', 'ph:house', home, 'ibtn'), nameEl, h('.grow'), undoB, redoB, btn('Calques', 'ph:stack', () => toggleLayers(), 'ibtn'), h('button.cta', { type: 'button', onclick: exportDoc }, icon('ph:export'), h('span', {}, 'Exporter')));
   const stage = h('.stage'); panel = h('section.panel', { 'aria-live': 'off', hidden: true }); ctxbar = h('.ctx', { hidden: true }); dock = h('nav.dock', { 'aria-label': 'Outils' }, ctxbar); layersBox = h('aside.layers', { hidden: true });

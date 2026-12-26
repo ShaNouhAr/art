@@ -1,6 +1,7 @@
 // Vue du document : affichage, zoom, sélection et gestes.
 import { ed, on, emit, layer, selected, select, commit, changed, clamp, isTouch, mkCanvas, removeLayer, go } from './state.js';
-import { compose, layerM, hitAlpha, fitText, renderDoc } from './render.js';
+import { compose, layerM, hitAlpha, fitText, setClock } from './render.js';
+import { anime, calme } from './mouv.js';
 
 let cv, ctx, comp, cx, box, W = 1, H = 1, dpr = 1, raf = 0, moving = false, idleT, guides = [], css;
 const V = ed.view;
@@ -10,18 +11,27 @@ export const toDoc = p => ({ x: (p.x - V.x) / V.k, y: (p.y - V.y) / V.k });
 export const render = () => { if (!raf) raf = requestAnimationFrame(draw); };
 export const setMoving = v => { moving = v; clearTimeout(idleT); if (!v) idleT = setTimeout(render, 220); };
 
+let vue = 0, neuf = 0;
+/** Cadre le document ; anim : la vue rejoint sa place au lieu de sauter. */
 export function fit(anim) {
-  if (!ed.doc) return;
+  cancelAnimationFrame(vue); if (!ed.doc) return;
   const d = ed.doc, w = W - inset.l - inset.r, h = H - inset.t - inset.b, k = Math.max(.001, Math.min(w / d.w, h / d.h));
-  Object.assign(V, { k, x: inset.l + (w - d.w * k) / 2, y: inset.t + (h - d.h * k) / 2, auto: true }); render();
+  const but = { k, x: inset.l + (w - d.w * k) / 2, y: inset.t + (h - d.h * k) / 2, auto: true };
+  if (anim !== true || calme() || performance.now() - neuf < 500) { Object.assign(V, but); return render(); }
+  const de = { ...V }, t0 = performance.now(); V.auto = true;
+  const pas = () => { if (!V.auto) return; const p = Math.min(1, (performance.now() - t0) / 190), e = 1 - (1 - p) ** 3; for (const c of ['k', 'x', 'y']) V[c] = de[c] + (but[c] - de[c]) * e; draw(); if (p < 1) vue = requestAnimationFrame(pas); }; pas();
 }
 function resize() {
   const r = box.getBoundingClientRect(); if (!r.width || !r.height) return;
   dpr = Math.min(devicePixelRatio || 1, 2.5);
   if (Math.abs(r.width - W) < .5 && Math.abs(r.height - H) < .5 && cv.width === Math.round(W * dpr)) return;
   W = r.width; H = r.height; cv.width = comp.width = Math.round(W * dpr); cv.height = comp.height = Math.round(H * dpr);
-  if (V.auto) fit(); draw();
+  if (V.auto) fit(true); draw();
 }
+/** Mesure tout de suite la zone de travail, puis rend la place du document à l'écran. */
+export function placeDoc() { resize(); if (!ed.doc) return null; if (V.auto) fit(); const r = box.getBoundingClientRect(); return { left: r.left + V.x, top: r.top + V.y, width: ed.doc.w * V.k, height: ed.doc.h * V.k }; }
+/** L'image affichée se fond dans la suivante. */
+export function fondu(ms = 180) { if (calme() || !cv.width) return; const c = mkCanvas(cv.width, cv.height); c.getContext('2d').drawImage(cv, 0, 0); c.className = 'stage-cv fondu'; box.append(c); anime(c, [{ opacity: 1 }, { opacity: 0 }], ms, { easing: 'ease-out' }).then(() => c.remove()); }
 let check;
 function checker() {
   if (check) return check; const c = mkCanvas(16, 16), x = c.getContext('2d');
@@ -37,7 +47,8 @@ function draw() {
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, comp.width, comp.height);
   cx.save(); cx.beginPath(); cx.rect(x0, y0, w, h); cx.clip(); cx.setTransform(k, 0, 0, k, x0, y0);
   const full = !moving && k > 1600 / Math.max(d.w, d.h) * 1.15;
-  try { compose(cx, d, k, full); } catch (e) { console.error(e); emit('error', e); }
+  if (t?.time && !t.compare) setClock(t.time());
+  try { compose(cx, d, k, full); } catch (e) { console.error(e); emit('error', e); } finally { setClock(null); }
   if (t?.paint) t.paint(cx);
   cx.restore();
   ctx.fillStyle = checker(); ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip(); ctx.fillRect(x0, y0, w, h); ctx.drawImage(comp, 0, 0); ctx.restore();
@@ -212,7 +223,7 @@ export function initStage(el) {
     V.x -= e.shiftKey ? e.deltaY : e.deltaX; V.y -= e.shiftKey ? 0 : e.deltaY; V.auto = false; render();
   }, { passive: false });
   addEventListener('keydown', e => {
-    if (!ed.doc || typing() || document.querySelector('dialog[open]')) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), s = selected();
+    if (!ed.doc || typing() || document.querySelector('dialog[open]:not(.sort)')) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), s = selected();
     if (e.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') { space = true; e.preventDefault(); return; }
     if (k === 'escape') { ed.tool ? emit('toolcancel') : select(null); return; }
     if (k === 'enter' && ed.tool && document.activeElement?.tagName !== 'BUTTON') { emit('toolapply'); return; }
@@ -227,7 +238,7 @@ export function initStage(el) {
     if (mv && !s.slot && !s.locked && document.activeElement === document.body) { e.preventDefault(); s.x += mv[0]; s.y += mv[1]; changed(); clearTimeout(nudgeT); nudgeT = setTimeout(commit, 400); }
   });
   addEventListener('keyup', e => { if (e.code === 'Space') space = false; });
-  on(t => { if (t === 'render' || t === 'select') render(); if (t === 'doc') { if (V.auto || t === 'doc') fit(); } });
+  on(t => { if (t === 'render' || t === 'select') render(); if (t === 'doc') { neuf = performance.now(); fit(); } });
 }
 let nudgeT;
 export const stageCanvas = () => cv;

@@ -2,12 +2,13 @@
 import { def, startTool, endTool, refresh, openTool, kind } from '../editor.js';
 import { ed, bmp, addBitmap, mkCanvas, resized, newLayer, addLayer, commit, select, selected, layer, clone, clamp, fileToCanvas, uid, proxy, myStickers, saveSticker, deleteSticker, baseLayer, changed, emit, target } from '../state.js';
 import { h, icon, btn, round, rail, dial, seg, pill, colors, toast, dialog, pickFiles, reveal, menu, GRADS } from '../ui.js';
-import { fitText, shapePath, bumpFonts, renderLayer, renderDoc, processed } from '../render.js';
+import { fitText, shapePath, bumpFonts, renderLayer, renderDoc, processed, layerM, slotRect } from '../render.js';
 import { render, setMoving, fit, scaleTo } from '../stage.js';
 import { cats } from './photo.js';
 import { SHAPES, CROPS } from '../shapes.js';
 import { FRAMES } from '../frames.js';
 import * as ai from '../ai.js';
+import { calme } from '../mouv.js';
 import { FONTS, TEXTSTYLES } from '../fonts.js';
 
 const D = () => ed.doc, U = () => Math.min(D().w, D().h);
@@ -39,8 +40,8 @@ def({ id: 'swap', label: 'Échanger', icon: 'ph:swap', open(l) { toast('Touche l
 def({ id: 'cutout', label: 'Détourer', icon: 'ph:selection-background', needs: 'image', async open(l0, arg) {
   let m; try { m = await ai.cutout(bmp(l0.bmp)); } catch (e) { if (!e.cancelled) { console.error(e); toast('Détourage impossible : ' + e.message); } return; }
   const L = find(l0), whole = !!l0.base, had = l0.mask, mid = addBitmap(m), inverse = () => { const c = mkCanvas(m.width, m.height), x = c.getContext('2d'); x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = 'destination-out'; x.drawImage(m, 0, 0); return addBitmap(c); };
-  let inv = null, mode = 'none', below = null; const bg0 = clone(D().bg);
-  startTool({ title: 'Détourer', body(el) {
+  let inv = null, mode = 'none', below = null; const vue = {}; if (!had) dissout(vue, L(), m); const bg0 = clone(D().bg);
+  startTool({ title: 'Détourer', stage: vue, body(el) {
     const zone = h('.pzone'); L().mask = mid; if (whole && D().bg.type === 'none') { /* damier visible */ }
     const drop = () => { if (below) { D().layers = D().layers.filter(l => l.id !== below); below = null; } };
     const set = async v => {
@@ -56,6 +57,18 @@ def({ id: 'cutout', label: 'Détourer', icon: 'ph:selection-background', needs: 
     refresh();
   } });
 } });
+/** Le fond enlevé se dissout grain par grain au lieu de disparaître d'un coup. */
+function dissout(vue, l, m) {
+  if (calme()) return; const im = processed(l, false), k = Math.min(1, 560 / Math.max(im.width, im.height)), c = mkCanvas(im.width * k, im.height * k), x = c.getContext('2d', { willReadFrequently: true }), w = c.width, H = c.height;
+  x.drawImage(im, 0, 0, w, H); x.globalCompositeOperation = 'destination-out'; x.drawImage(m, 0, 0, w, H); x.globalCompositeOperation = 'source-over';
+  const d = x.getImageData(0, 0, w, H), a0 = Uint8ClampedArray.from({ length: w * H }, (_, i) => d.data[i * 4 + 3]), gros = mkCanvas(Math.ceil(w / 26), Math.ceil(H / 26)), gx = gros.getContext('2d'), g = gx.createImageData(gros.width, gros.height); for (let i = 0; i < g.data.length; i += 4) { g.data[i] = Math.random() * 255; g.data[i + 3] = 255; } gx.putImageData(g, 0, 0);
+  const n = mkCanvas(w, H), nx = n.getContext('2d'); nx.imageSmoothingQuality = 'high'; nx.drawImage(gros, 0, 0, w, H); const nd = nx.getImageData(0, 0, w, H).data, seuil = Float32Array.from({ length: w * H }, (_, i) => nd[i * 4] / 255 * .62 + Math.random() * .22 + (i / w | 0) / H * .16);
+  let t0 = 0; vue.paint = X => {
+    if (vue.compare) return; const now = performance.now(); t0 ||= now; const p = (now - t0) / 620; if (p >= 1) { vue.paint = null; return; }
+    const v = p * 1.25; for (let i = 0; i < a0.length; i++) if (a0[i]) { const e = (seuil[i] - v) * 5 + 1; d.data[i * 4 + 3] = a0[i] * (e < 0 ? 0 : e > 1 ? 1 : e); } x.putImageData(d, 0, 0);
+    const q = layerM(l), r = l.slot ? slotRect(l, im.width, im.height) : { x: 0, y: 0, w: l.w, h: l.h }; X.save(); X.transform(q.a, q.b, q.c, q.d, q.e, q.f); if (l.slot) { X.beginPath(); X.rect(0, 0, l.w, l.h); X.clip(); } X.drawImage(c, r.x, r.y, r.w, r.h); X.restore(); render();
+  };
+}
 function cutCanvas(l) { const s = processed(l, true), c = mkCanvas(s.width, s.height), x = c.getContext('2d'); x.drawImage(s, 0, 0); if (l.mask) { x.globalCompositeOperation = 'destination-in'; x.imageSmoothingQuality = 'high'; x.drawImage(bmp(l.mask), 0, 0, c.width, c.height); } return c; }
 export function trim(c) { const s = resized(c, 400), d = s.getContext('2d').getImageData(0, 0, s.width, s.height).data; let a = s.width, b = s.height, e = -1, f = -1; for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) if (d[(y * s.width + x) * 4 + 3] > 8) { a = Math.min(a, x); e = Math.max(e, x); b = Math.min(b, y); f = Math.max(f, y); } if (e < 0) return c; const k = c.width / s.width, X = Math.max(0, (a - 1) * k), Y = Math.max(0, (b - 1) * k), w = Math.min(c.width - X, (e - a + 3) * k), H = Math.min(c.height - Y, (f - b + 3) * k), o = mkCanvas(w, H); o.getContext('2d').drawImage(c, X, Y, w, H, 0, 0, o.width, o.height); return o; }
 def({ id: 'mysticker', label: 'En sticker', icon: 'ph:sticker', async open(l) { if (!l?.bmp) return; const r = renderLayer({ ...l, op: 1 }, Math.min(1400 / Math.max(l.w, l.h), 4), true); await saveSticker(trim(r.c)); toast('Ajouté à tes stickers.'); } });
@@ -147,7 +160,9 @@ tool('shapeline', 'Contour', 'circle-dashed', 'Contour de la forme', (el, L) => 
 
 /* ---------- stickers ---------- */
 let packs; const svgUrl = (b, vb = '0 0 32 32') => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb}" width="1024" height="1024">${b}</svg>`);
-async function rasterSvg(body) { const i = new Image(); i.src = svgUrl(body); await i.decode(); const c = mkCanvas(768, 768); c.getContext('2d').drawImage(i, 0, 0, 768, 768); return c; }
+export const paquetSticker = c => fetch('/stickers/' + c + '.json').then(r => r.json());
+export { svgUrl };
+export async function rasterSvg(body) { const i = new Image(); i.src = svgUrl(body); await i.decode(); const c = mkCanvas(768, 768); c.getContext('2d').drawImage(i, 0, 0, 768, 768); return c; }
 export function putSticker(c, name) { const m = U() * .32 / Math.max(c.width, c.height); addLayer(newLayer('image', { name: name || 'Sticker', bmp: addBitmap(c), w: c.width * m, h: c.height * m, x: D().w / 2, y: D().h / 2 })); commit(); }
 const recents = () => { try { return JSON.parse(localStorage.recentStickers || '[]'); } catch { return []; } };
 def({ id: 'stickers', label: 'Stickers', icon: 'ph:sticker', async open() {

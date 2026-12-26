@@ -4,6 +4,11 @@ import { run, copy, adjPasses, lutPass, fxPasses } from './gl.js';
 import { look } from './looks.js';
 import { SHAPES } from './shapes.js';
 import { drawFrame } from './frames.js';
+import { etat } from './anim.js';
+
+/** Instant dessiné : null pour l'image fixe, sinon secondes depuis le début de l'animation. */
+let clock = null;
+export const setClock = t => { clock = t; };
 
 /* ---------- géométrie ---------- */
 export const layerM = l => new DOMMatrix().translate(l.x, l.y).rotate(l.rot).scale(l.fx ? -1 : 1, l.fy ? -1 : 1).translate(-l.w / 2, -l.h / 2);
@@ -73,12 +78,13 @@ function drawText(x, l, k) {
   x.font = fontCss(l); x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
   const m = x.measureText('Hg'), asc = m.fontBoundingBoxAscent || l.size * .8, desc = m.fontBoundingBoxDescent || l.size * .2, ls = (l.ls || 0) * l.size;
   const fill = paintOf(x, l.fill, l.w, l.h);
-  const passes = [];
+  const passes = []; const seen = t.lines.map(s => [...s].length), cut = (s, i) => { if (l._n == null) return s; const n = l._n - seen.slice(0, i).reduce((a, b) => a + b, 0); return n <= 0 ? '' : [...s].slice(0, n).join(''); };
   if (l.stroke?.w) passes.push(['strokeText', l.stroke.c]);
   if (!l.hollow) passes.push(['fillText', fill]);
   for (const [fn, col] of passes) {
     if (fn === 'strokeText') { x.strokeStyle = col; x.lineWidth = l.stroke.w * l.size * (l.hollow ? .5 : 1); } else x.fillStyle = col;
-    t.lines.forEach((s, i) => {
+    t.lines.forEach((s0, i) => {
+      const s = cut(s0, i); if (!s && s0) return;
       if (t.R) {
         const up = t.a > 0, base = up ? t.R + (t.lines.length - 1 - i) * t.lh + desc : t.R + i * t.lh + asc;
         const cx = l.w / 2, cy = up ? t.pad + t.R + t.lh * t.lines.length : l.h - t.pad - t.R - t.lh * t.lines.length;
@@ -142,7 +148,7 @@ export function renderLayer(l, s, full) {
   if (l.type === 'image' && src && !l.slot && !l.crop && !l.rad) s = Math.min(s, Math.max(src.width / l.w, src.height / l.h, .02));
   s = Math.min(s, 4096 / Math.max(l.w, l.h));
   const q = full === 'export' ? s : Math.min(quant(s), 4096 / Math.max(l.w, l.h)), f = !!full && full !== 'proxy';
-  const { x: _x, y: _y, rot, fx, fy, op, blend, hidden, locked, name, id, ...vis } = l;
+  const { x: _x, y: _y, rot, fx, fy, op, blend, hidden, locked, name, id, anim: _a, ...vis } = l;
   if (l.type !== 'image' || !l.slot) { /* la taille fait partie de la clé via q */ }
   const key = JSON.stringify([vis, q, f, fontsReady]);
   const e = cache.get(id + f); if (e?.key === key && e.src === src) { cache.delete(id + f); cache.set(id + f, e); return e.out; }
@@ -175,13 +181,20 @@ function emptySlot(x, l, k) {
   x.strokeStyle = cssv('--ink'); x.lineWidth = r * .1; x.lineCap = 'round'; x.beginPath(); x.moveTo(-r * .4, 0); x.lineTo(r * .4, 0); x.moveTo(0, -r * .4); x.lineTo(0, r * .4); x.stroke(); x.restore();
 }
 /** Dessine un calque dans x, dont l'unité est le pixel du document (échelle k). */
-export function drawLayer(x, l, k, full) {
+export function drawLayer(x, l, k, full, d) {
   if (l.hidden) return;
   if (l.slot && !l.bmp) { if (full !== 'export') emptySlot(x, l, k); return; }
-  const r = renderLayer(l, k, full); if (!r) return;
+  const a = clock != null && d ? etat(l, clock, d) : null; if (a) { if (a.o <= 0) return; if (a.n != null) l = { ...l, _n: a.n }; }
+  const r = renderLayer(l, k, full), op = l.op * (a ? Math.min(1, a.o) : 1); if (!r) return;
   x.save();
-  x.globalAlpha = l.op; x.globalCompositeOperation = l.blend || 'source-over';
-  x.translate(l.x, l.y); x.rotate(l.rot * Math.PI / 180); x.scale(l.fx ? -1 : 1, l.fy ? -1 : 1);
+  x.globalAlpha = op; x.globalCompositeOperation = l.blend || 'source-over';
+  x.translate(l.x, l.y);
+  if (a) {
+    // Dans une case, le mouvement reste à l'intérieur de la case.
+    if (l.slot) { const R = l.rot * Math.PI / 180; x.rotate(R); x.translate(-l.w / 2, -l.h / 2); let p; if (l.crop) p = shapePath(l.crop, l.w, l.h); else { p = new Path2D(); p.roundRect(0, 0, l.w, l.h, Math.min(l.w, l.h) / 2 * (l.rad || 0)); } x.clip(p); x.translate(l.w / 2, l.h / 2); x.rotate(-R); }
+    x.translate(a.dx, a.dy); x.rotate(a.r * Math.PI / 180); x.scale(a.s, a.s);
+  }
+  x.rotate(l.rot * Math.PI / 180); x.scale(l.fx ? -1 : 1, l.fy ? -1 : 1);
   x.imageSmoothingQuality = 'high';
   const sh = l.shadow, W = l.w + r.pad * 2, H = l.h + r.pad * 2;
   if (sh?.o) {
@@ -193,9 +206,9 @@ export function drawLayer(x, l, k, full) {
       else { y.drawImage(r.c, mg, mg); tint(o, sh.c); }
       r.sil = { k: b + sh.c, o, mg };
     }
-    const m = r.sil.mg / r.s; x.save(); x.globalAlpha = l.op * sh.o;
-    const a = -l.rot * Math.PI / 180, sx = (l.fx ? -1 : 1), sy = (l.fy ? -1 : 1);
-    x.translate((dx * Math.cos(a) - dy * Math.sin(a)) * sx, (dx * Math.sin(a) + dy * Math.cos(a)) * sy);
+    const m = r.sil.mg / r.s; x.save(); x.globalAlpha = op * sh.o;
+    const an = -l.rot * Math.PI / 180, sx = (l.fx ? -1 : 1), sy = (l.fy ? -1 : 1);
+    x.translate((dx * Math.cos(an) - dy * Math.sin(an)) * sx, (dx * Math.sin(an) + dy * Math.cos(an)) * sy);
     x.drawImage(r.sil.o, -W / 2 - m, -H / 2 - m, W + m * 2, H + m * 2); x.restore();
   }
   x.drawImage(r.c, -W / 2, -H / 2, W, H);
@@ -215,7 +228,7 @@ export function drawBg(x, d) {
 }
 export function compose(x, d, k, full, skip) {
   drawBg(x, d);
-  for (const l of d.layers) if (l.id !== skip) drawLayer(x, l, k, full);
+  for (const l of d.layers) if (l.id !== skip) drawLayer(x, l, k, full, d);
   if (d.frame) drawFrame(x, d, k);
 }
 export function renderDoc(d, scale = 1, { full = 'export', matte } = {}) {

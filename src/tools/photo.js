@@ -6,6 +6,7 @@ import { ADJ0, run, copy, lutPass, fxPasses, adjPasses, curveLut } from '../gl.j
 import { LOOKS, LOOKCAT, look } from '../looks.js';
 import { FX, FXCAT } from '../effects.js';
 import { setMoving } from '../stage.js';
+import { glide } from '../mouv.js';
 
 const A = (k, n, i, min = -100) => ({ k, n, i: 'ph:' + i, min });
 const ADJ = [A('ex', 'Exposition', 'aperture'), A('co', 'Contraste', 'circle-half'), A('br', 'Luminosité', 'sun'), A('hi', 'Hautes lumières', 'sun-dim'), A('sh', 'Ombres', 'moon'), A('wh', 'Blancs', 'circle'), A('bl', 'Noirs', 'circle-half-tilt'),
@@ -23,7 +24,7 @@ function histogram(l) {
   return n;
 }
 /** Réglage automatique à partir de l'histogramme. */
-function auto(l) {
+export function auto(l) {
   const c = resized(proxy(l.bmp), 200), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, L = []; let r = 0, g = 0, b = 0, sat = 0, n = 0;
   for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 20) continue; const y = d[i] * .2126 + d[i + 1] * .7152 + d[i + 2] * .0722; L.push(y / 255); r += d[i]; g += d[i + 1]; b += d[i + 2]; const mx = Math.max(d[i], d[i + 1], d[i + 2]); sat += mx ? (mx - Math.min(d[i], d[i + 1], d[i + 2])) / mx : 0; n++; }
   if (!n) return {}; L.sort((a, b) => a - b); const q = p => L[Math.floor(p * (n - 1))], lo = q(.01), hi = q(.99), mid = q(.5), cl = (v, m) => Math.round(Math.max(-m, Math.min(m, v)) * 100) / 100;
@@ -71,10 +72,10 @@ def({ id: 'adjust', label: 'Réglages', icon: 'ph:sliders-horizontal', needs: 'i
 } });
 
 /* ---------- vignettes ---------- */
-const thumbSrc = l => { const c = resized(proxy(l.bmp), 220), s = Math.min(c.width, c.height), o = document.createElement('canvas'); o.width = o.height = 132; const x = o.getContext('2d'); x.drawImage(c, (c.width - s) / 2, (c.height - s) / (c.height > c.width ? 4 : 2), s, s, 0, 0, 132, 132); return o; };
-const card = (n, cv, fn) => { const b = h('button.card', { type: 'button', onclick: fn, 'aria-label': n }, cv, h('span.lb', {}, n)); return b; };
+export const thumbSrc = l => { const c = resized(proxy(l.bmp), 220), s = Math.min(c.width, c.height), o = document.createElement('canvas'); o.width = o.height = 132; const x = o.getContext('2d'); x.drawImage(c, (c.width - s) / 2, (c.height - s) / (c.height > c.width ? 4 : 2), s, s, 0, 0, 132, 132); return o; };
+export const card = (n, cv, fn) => { const b = h('button.card', { type: 'button', onclick: fn, 'aria-label': n }, cv, h('span.lb', {}, n)); return b; };
 /** Dessine les vignettes par petits lots pour ne pas bloquer l'écran. */
-function lazy(jobs) { let i = 0, dead = false; const step = () => { if (dead) return; const t = performance.now(); while (i < jobs.length && performance.now() - t < 14) jobs[i++](); if (i < jobs.length) setTimeout(step, 8); }; setTimeout(step, 30); return () => dead = true; }
+export function lazy(jobs) { let i = 0, dead = false; const step = () => { if (dead) return; const t = performance.now(); while (i < jobs.length && performance.now() - t < 14) jobs[i++](); if (i < jobs.length) setTimeout(step, 8); }; setTimeout(step, 30); return () => dead = true; }
 
 def({ id: 'looks', label: 'Filtres', icon: 'ph:circles-three', needs: 'image', dot: () => !!target()?.lut, open(l0) {
   const L = live(l0); let cat = 0, stop;
@@ -90,7 +91,7 @@ def({ id: 'looks', label: 'Filtres', icon: 'ph:circles-three', needs: 'image', d
     el.append(d, box, cats(LOOKCAT, cat, i => { cat = i; paint(); })); d.classList.toggle('off', !L().lut); paint();
   } });
 } });
-export function cats(list, val, fn) { const bs = list.map((n, i) => h('button.cat', { type: 'button', 'aria-pressed': String(i === val), onclick: () => { bs.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); reveal(bs[i]); fn(i); } }, n)); return rail(bs, 'cats'); }
+export function cats(list, val, fn) { const bs = list.map((n, i) => h('button.cat', { type: 'button', 'aria-pressed': String(i === val), onclick: () => { const old = bs.find(b => b.getAttribute('aria-pressed') === 'true'); bs.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); reveal(bs[i]); glide(old, bs[i]); fn(i); } }, n)); return rail(bs, 'cats'); }
 
 def({ id: 'fx', label: 'Effets', icon: 'ph:magic-wand', needs: 'image', dot: () => !!target()?.efx?.length, open(l0) {
   const L = live(l0), list = () => L().efx || (L().efx = []); let cat = 0, stop, cur = null;

@@ -60,6 +60,25 @@ export async function faces(src) {
     return faceL.detect(resized(src, 1600)).faceLandmarks;
   } finally { busy.hide(); }
 }
+/** Cadres des visages, petits compris : la photo entière puis des morceaux qui se recouvrent. */
+export async function faceBoxes(src) {
+  busy.show('Recherche des visages…');
+  try {
+    const { m, fs } = await mp(); faceL ||= await m.FaceLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: '/models/face.task', delegate: 'CPU' }, runningMode: 'IMAGE', numFaces: 6, minFaceDetectionConfidence: .4 });
+    const im = resized(src, 3000), out = [], W = im.width, H = im.height, L = Math.max(W, H), plan = [];
+    // Le modèle ne voit que les visages assez grands dans l'image reçue : les morceaux sont de plus en plus petits.
+    for (const n of [1, 2, 3, 5, 7, 10]) { if (n > 1 && L / n < 190) break; const s = n === 1 ? L : L / n * 1.4, nx = Math.max(1, Math.ceil((W - s) / (L / n)) + 1), ny = Math.max(1, Math.ceil((H - s) / (L / n)) + 1), w = Math.min(s, W), h = Math.min(s, H); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) plan.push([nx > 1 ? (W - w) * i / (nx - 1) : 0, ny > 1 ? (H - h) * j / (ny - 1) : 0, w, h]); }
+    let fait = 0; for (const [x, y, w, h] of plan) {
+      const q = Math.min(1, 640 / Math.max(w, h)), c = mkCanvas(w * q, h * q), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, w, h, 0, 0, c.width, c.height);
+      for (const f of faceL.detect(c).faceLandmarks) {
+        const P = i => ({ x: x + f[i].x * w, y: y + f[i].y * h }), a = P(234), b = P(454), t = P(10), d = P(152), ht = Math.hypot(t.x - d.x, t.y - d.y), v = Math.max(Math.hypot(a.x - b.x, a.y - b.y), ht * .62), z = { x: (a.x + b.x + t.x + d.x) / 4, y: (a.y + b.y + t.y + d.y) / 4, w: v * 1.22, h: ht * 1.3, r: Math.atan2(t.x - d.x, d.y - t.y) };
+        if (!out.some(o => Math.hypot(o.x - z.x, o.y - z.y) < Math.max(o.w, z.w) * .5)) out.push(z);
+      }
+      busy.set(null, ++fait / plan.length); await new Promise(r => setTimeout(r));
+    }
+    return out.map(z => ({ ...z, x: z.x / W, y: z.y / H, w: z.w / W, h: z.h / W }));
+  } finally { busy.hide(); }
+}
 /** Masque des cheveux (classe 1) ou d'une autre classe. */
 export async function segment(src, cls) {
   busy.show('Repérage des cheveux…');
