@@ -1,0 +1,169 @@
+// Détourage, fonds, texte, formes, stickers, style des calques, cadres, format.
+import { def, startTool, endTool, refresh, openTool, kind } from '../editor.js';
+import { ed, bmp, addBitmap, mkCanvas, resized, newLayer, addLayer, commit, select, selected, layer, clone, clamp, fileToCanvas, uid, proxy, myStickers, saveSticker, deleteSticker, baseLayer, changed, emit, target } from '../state.js';
+import { h, icon, btn, round, rail, dial, seg, pill, colors, toast, dialog, pickFiles, reveal, menu, GRADS } from '../ui.js';
+import { fitText, shapePath, bumpFonts, renderLayer, renderDoc, processed } from '../render.js';
+import { render, setMoving, fit, scaleTo } from '../stage.js';
+import { cats } from './photo.js';
+import { SHAPES, CROPS } from '../shapes.js';
+import { FRAMES } from '../frames.js';
+import * as ai from '../ai.js';
+import { FONTS, TEXTSTYLES } from '../fonts.js';
+
+const D = () => ed.doc, U = () => Math.min(D().w, D().h);
+const find = l => () => D().layers.find(x => x.id === l.id);
+const live = f => v => { setMoving(true); f(v); refresh(); };
+const still = () => setMoving(false);
+
+/* ---------- photos ---------- */
+export async function addPhotos(files, o = {}) {
+  let n = 0; for (const f of files) {
+    try { const c = await fileToCanvas(f), m = Math.min(D().w / c.width, D().h / c.height) * (o.k || .62), l = newLayer('image', { name: 'Photo', bmp: addBitmap(c, c._opaque), w: c.width * m, h: c.height * m, x: D().w / 2 + n * U() * .05, y: D().h / 2 + n * U() * .05, ...o.props }); addLayer(l); n++; } catch (e) { toast(e.message); }
+  }
+  if (n) commit(); return n;
+}
+def({ id: 'addphoto', label: 'Photo', icon: 'ph:image', async open() { const f = await pickFiles(true); if (f.length) addPhotos(f); } });
+def({ id: 'expose', label: 'Double expo', icon: 'ph:intersect', async open() {
+  const [f] = await pickFiles(false); if (!f) return; const c = await fileToCanvas(f).catch(e => toast(e.message)); if (!c) return; const k = Math.max(D().w / c.width, D().h / c.height);
+  addLayer(newLayer('image', { name: 'Double exposition', bmp: addBitmap(c, c._opaque), w: c.width * k, h: c.height * k, x: D().w / 2, y: D().h / 2, blend: 'screen', op: .8 })); commit(); openTool('blend');
+} });
+def({ id: 'replace', label: 'Remplacer', icon: 'ph:image-square', async open(l) { const [f] = await pickFiles(false); if (f && l) setPhoto(l, f); } });
+export async function setPhoto(l, f) {
+  try { const c = await fileToCanvas(f), had = l.bmp && !l.slot; if (had) { const o = bmp(l.bmp), a = Math.sqrt(l.w * l.h / (c.width * c.height)); l.w = c.width * a; l.h = c.height * a; } l.bmp = addBitmap(c, c._opaque); l.mask = null; l.px = l.py = 0; l.pz = 1; commit(); emit('select'); return true; } catch (e) { toast(e.message); }
+}
+def({ id: 'flip', label: 'Miroir', icon: 'ph:flip-horizontal', open(l) { l.fx = !l.fx; commit(); } });
+def({ id: 'turn', label: 'Pivoter', icon: 'ph:arrow-clockwise', open(l) { const s = bmp(l.bmp), turn = (c) => { const o = mkCanvas(c.height, c.width), x = o.getContext('2d'); x.translate(o.width, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); return o; }, c = turn(s); c._opaque = s._opaque; l.bmp = addBitmap(c, s._opaque); if (l.mask) l.mask = addBitmap(turn(bmp(l.mask))); l.px = l.py = 0; commit(); } });
+def({ id: 'swap', label: 'Échanger', icon: 'ph:swap', open(l) { toast('Touche l’autre case.'); startTool({ title: 'Échanger deux photos', compare: false, stage: { lockSel: true, tap(p, hit) { if (!hit?.slot || hit.id === l.id) return; const a = D().layers.find(x => x.id === l.id), b = D().layers.find(x => x.id === hit.id); for (const k of ['bmp', 'mask', 'adj', 'lut', 'efx', 'px', 'py', 'pz', 'fx', 'fy']) [a[k], b[k]] = [b[k], a[k]]; endTool(true); } }, body: el => el.append(h('p.hint', {}, 'Touche la case avec laquelle échanger.')) }); } });
+
+/* ---------- détourage ---------- */
+def({ id: 'cutout', label: 'Détourer', icon: 'ph:selection-background', needs: 'image', async open(l0, arg) {
+  let m; try { m = await ai.cutout(bmp(l0.bmp)); } catch (e) { if (!e.cancelled) { console.error(e); toast('Détourage impossible : ' + e.message); } return; }
+  const L = find(l0), whole = !!l0.base, had = l0.mask, mid = addBitmap(m), inverse = () => { const c = mkCanvas(m.width, m.height), x = c.getContext('2d'); x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = 'destination-out'; x.drawImage(m, 0, 0); return addBitmap(c); };
+  let inv = null, mode = 'none', below = null; const bg0 = clone(D().bg);
+  startTool({ title: 'Détourer', body(el) {
+    const zone = h('.pzone'); L().mask = mid; if (whole && D().bg.type === 'none') { /* damier visible */ }
+    const drop = () => { if (below) { D().layers = D().layers.filter(l => l.id !== below); below = null; } };
+    const set = async v => {
+      mode = v; drop(); D().bg = clone(bg0); zone.replaceChildren();
+      if (v === 'color') { const paint = c => { D().bg = typeof c === 'string' ? { type: 'color', c } : { type: 'grad', g: c }; refresh(); }; paint('#ffffff'); zone.append(colors('#ffffff', paint, { grads: true })); }
+      if (v === 'blur') { let a = 14; const im = l0.bmp; const paint = () => { D().bg = { type: 'image', bmp: im, blur: a }; refresh(); }; paint(); zone.append(dial({ label: 'Flou du fond', min: 2, max: 40, def: 14, value: a, oninput: v => { a = v; paint(); } })); }
+      if (v === 'photo') { const [f] = await pickFiles(false); if (!f) { mode = 'none'; s.set('none'); } else { const c = await fileToCanvas(f).catch(e => toast(e.message)); if (c) { D().bg = { type: 'image', bmp: addBitmap(c, c._opaque) }; zone.append(dial({ label: 'Flou du fond', min: 0, max: 40, value: 0, oninput: v => { D().bg.blur = v; refresh(); } })); } } }
+      refresh();
+    };
+    const s = seg([{ id: 'none', label: 'Transparent' }, { id: 'color', label: 'Couleur' }, { id: 'blur', label: 'Flou' }, { id: 'photo', label: 'Photo' }], 'none', set);
+    el.append(m._weak ? h('p.hint', {}, 'Le sujet est peu net : vérifie le résultat, la gomme permet de corriger.') : '', whole ? h('.row.center', {}, s) : '', zone, h('.row.center', {}, round('Inverser', 'ph:swap', e => { const on = L().mask === mid; if (on) inv ||= inverse(); L().mask = on ? inv : mid; e.currentTarget.classList.toggle('on', on); refresh(); }), round('Corriger au pinceau', 'ph:eraser', async () => { await endTool(true); openTool('mask'); }), round('Garder en sticker', 'ph:sticker', async () => { await saveSticker(trim(cutCanvas(L()))); toast('Ajouté à tes stickers.'); })));
+    if (arg === 'blur' && whole) { s.set('blur'); set('blur'); }
+    refresh();
+  } });
+} });
+function cutCanvas(l) { const s = processed(l, true), c = mkCanvas(s.width, s.height), x = c.getContext('2d'); x.drawImage(s, 0, 0); if (l.mask) { x.globalCompositeOperation = 'destination-in'; x.imageSmoothingQuality = 'high'; x.drawImage(bmp(l.mask), 0, 0, c.width, c.height); } return c; }
+export function trim(c) { const s = resized(c, 400), d = s.getContext('2d').getImageData(0, 0, s.width, s.height).data; let a = s.width, b = s.height, e = -1, f = -1; for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) if (d[(y * s.width + x) * 4 + 3] > 8) { a = Math.min(a, x); e = Math.max(e, x); b = Math.min(b, y); f = Math.max(f, y); } if (e < 0) return c; const k = c.width / s.width, X = Math.max(0, (a - 1) * k), Y = Math.max(0, (b - 1) * k), w = Math.min(c.width - X, (e - a + 3) * k), H = Math.min(c.height - Y, (f - b + 3) * k), o = mkCanvas(w, H); o.getContext('2d').drawImage(c, X, Y, w, H, 0, 0, o.width, o.height); return o; }
+def({ id: 'mysticker', label: 'En sticker', icon: 'ph:sticker', async open(l) { if (!l?.bmp) return; const r = renderLayer({ ...l, op: 1 }, Math.min(1400 / Math.max(l.w, l.h), 4), true); await saveSticker(trim(r.c)); toast('Ajouté à tes stickers.'); } });
+def({ id: 'upscale', label: 'Agrandir', icon: 'ph:arrows-out', needs: 'image', open(l) {
+  const c = bmp(l.bmp), go = async f => { d.close(); try { const o = await ai.upscale(c, f), k = o.width / c.width; const t = find(l)(); t.bmp = addBitmap(o, c._opaque); if (l.base && Math.abs(D().w - l.w) < 2) { for (const x of D().layers) { x.x *= k; x.y *= k; if (x.type === 'text') { x.size *= k; if (x.wrap) x.wrap *= k; fitText(x); } else { x.w *= k; x.h *= k; } } D().w = o.width; D().h = o.height; ed.view.auto = true; } commit(); fit(); toast(`${o.width} × ${o.height} px`); } catch (e) { if (!e.cancelled) { console.error(e); toast('Agrandissement impossible : ' + e.message); } } };
+  const d = dialog('Agrandir et affiner', [h('p', {}, `Taille actuelle : ${c.width} × ${c.height} px. Les détails sont recalculés sur ton appareil ; sans carte graphique compatible, compte plusieurs minutes pour une grande photo.`)], [pill('× 2', () => go(2), { cls: 'big' }), pill('× 4', () => go(4), { cls: 'big' })]);
+} });
+
+/* ---------- fond, cadre, format ---------- */
+def({ id: 'bg', label: 'Fond', icon: 'ph:paint-bucket', open() {
+  startTool({ title: 'Fond', body(el) { const z = h('.pzone'), b = D().bg, t0 = b.type === 'image' ? 'image' : b.type === 'none' ? 'none' : 'color';
+    const show = t => { z.replaceChildren(); if (t === 'color') { const p = c => { D().bg = typeof c === 'string' ? { type: 'color', c } : { type: 'grad', g: c }; refresh(); ang.hidden = typeof c === 'string'; }, ang = dial({ label: 'Angle du dégradé', min: 0, max: 360, def: 160, value: D().bg.g?.a ?? 160, unit: '°', oninput: v => { if (D().bg.g) { D().bg.g = { ...D().bg.g, a: v }; refresh(); } } }); ang.hidden = D().bg.type !== 'grad'; z.append(colors(D().bg.c || D().bg.g || null, p, { grads: true, auto: palette() }), ang); }
+      if (t === 'image') { const im = target() || D().layers.find(l => l.bmp); const bl = dial({ label: 'Flou', min: 0, max: 40, def: 0, value: D().bg.blur || 0, oninput: v => { if (D().bg.type === 'image') { D().bg.blur = v; refresh(); } } }); z.append(h('.row.center', {}, im && pill('Photo floutée', () => { D().bg = { type: 'image', bmp: im.bmp, blur: 18 }; bl.set(18); refresh(); }), pill('Choisir une image', async () => { const [f] = await pickFiles(false); if (f) { const c = await fileToCanvas(f).catch(e => toast(e.message)); if (c) { D().bg = { type: 'image', bmp: addBitmap(c, c._opaque), blur: bl.get() }; refresh(); } } }, { icon: 'ph:image' })), bl); }
+      if (t === 'none') { D().bg = { type: 'none' }; refresh(); } };
+    el.append(h('.row.center', {}, seg([{ id: 'color', label: 'Couleur' }, { id: 'image', label: 'Image' }, { id: 'none', label: 'Transparent' }], t0, show)), z); const b0 = clone(D().bg); show(t0); D().bg = b0;
+    const bl = baseLayer(); if (bl?.base && !bl.mask && Math.abs(bl.w - D().w) < 2) el.append(h('p.hint', {}, 'La photo couvre tout : détoure-la ou change le format pour voir le fond.')); } });
+} });
+/** Couleurs dominantes de la première photo. */
+export function palette() { const l = target() || D().layers.find(l => l.bmp); if (!l) return []; const c = resized(proxy(l.bmp), 48), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, m = new Map(); for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; const k = (d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5, e = m.get(k) || [0, 0, 0, 0]; e[0]++; e[1] += d[i]; e[2] += d[i + 1]; e[3] += d[i + 2]; m.set(k, e); } const out = []; for (const e of [...m.values()].sort((a, b) => b[0] - a[0])) { const q = [e[1], e[2], e[3]].map(v => v / e[0]); if (out.every(o => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) > 55)) out.push(q); if (out.length > 4) break; } return out.map(q => '#' + q.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')); }
+def({ id: 'frame', label: 'Cadre', icon: 'ph:frame-corners', dot: () => !!ed.doc?.frame, open() {
+  startTool({ title: 'Cadre', body(el) {
+    const ctl = h('.pzone'), cs = []; const mark = () => cs.forEach(([id, c]) => { const on = (D().frame?.id || null) === id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+    const sz = dial({ label: 'Épaisseur', min: 1, max: 20, step: .5, def: 5, value: (D().frame?.s || .05) * 100, unit: ' %', oninput: v => { if (D().frame) { D().frame.s = v / 100; refresh(); } } }); let col;
+    const set = f => { D().frame = f ? { id: f.id, c: D().frame?.keep || f.d || (col && col !== '#000000' ? col : '#ffffff'), s: D().frame?.s || .05 } : null; ctl.hidden = !f; mark(); refresh(); };
+    const mk = f => { const c = mkCanvas(132, 132), x = c.getContext('2d'); x.fillStyle = '#8d929b'; x.fillRect(0, 0, 132, 132); const im = D().layers.find(l => l.bmp); if (im) { const p = proxy(im.bmp), k = Math.max(132 / p.width, 132 / p.height); x.drawImage(p, 66 - p.width * k / 2, 66 - p.height * k / 2, p.width * k, p.height * k); } if (f) { x.fillStyle = x.strokeStyle = f.d || '#fff'; f.f(x, 132, 132, 132, .07); } const b = h('button.card', { type: 'button', 'aria-label': f?.n || 'Aucun', onclick: () => { set(f); reveal(b); } }, c, h('span.lb', {}, f?.n || 'Aucun')); cs.push([f?.id || null, b]); return b; };
+    ctl.append(sz, colors(D().frame?.c || '#ffffff', c => { col = c; if (D().frame) { D().frame.c = c; refresh(); } }, { auto: palette() })); ctl.hidden = !D().frame; el.append(ctl, rail([null, ...FRAMES].map(mk), 'cards')); mark();
+  } });
+} });
+export const FORMATS = [['Carré', 1080, 1080], ['Publication 4:5', 1080, 1350], ['Story', 1080, 1920], ['Paysage', 1920, 1080], ['Miniature vidéo', 1280, 720], ['Affiche A4', 2480, 3508], ['Bannière', 1500, 500], ['Photo 3:2', 2400, 1600], ['Carte postale', 1748, 1240], ['Fond d’écran', 1290, 2796]];
+export function formatThumb(w, H) { const k = 34 / Math.max(w, H); return h('i.fmt', { style: { width: Math.max(8, w * k) + 'px', height: Math.max(8, H * k) + 'px' } }); }
+def({ id: 'format', label: 'Format', icon: 'ph:resize', open() {
+  const w0 = D().w, h0 = D().h; startTool({ title: 'Format', compare: false, body(el) {
+    const set = r => {
+      const d = D(), snap = base, R = r || w0 / h0; let w, H; if (d.collage || !r) { const m = Math.max(w0, h0); w = R >= 1 ? m : m * R; H = R >= 1 ? m / R : m; if (!r) { w = w0; H = h0; } } else { w = Math.max(w0, h0 * R); H = w / R; if (H < h0) { H = h0; w = H * R; } }
+      const lim = Math.min(1, 5000 / Math.max(w, H)); d.w = Math.round(w * lim); d.h = Math.round(H * lim); d.layers = clone(snap); const dx = (d.w - w0) / 2, dy = (d.h - h0) / 2;
+      if (d.collage) emit('relayout'); for (const l of d.layers) if (!l.slot) { l.x += dx; l.y += dy; if (l.base && r) l.base = false; } else if (!d.collage) { l.x = l.x / w0 * d.w; l.y = l.y / h0 * d.h; l.w = l.w / w0 * d.w; l.h = l.h / h0 * d.h; }
+      if (d.bg.type === 'none' && r && !d.collage) { const im = d.layers.find(l => l.bmp); if (im) d.bg = { type: 'image', bmp: im.bmp, blur: 18 }; } ed.view.auto = true; fit(); refresh();
+    }, base = clone(D().layers);
+    const rs = [['Original', 0], ['1:1', 1], ['4:5', .8], ['9:16', 9 / 16], ['16:9', 16 / 9], ['3:4', .75], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 1.5], ['3:1', 3], ['A4', 210 / 297]].map(([n, r]) => { const b = round(n, formatThumb(r || w0 / h0, 1), () => { rs.forEach(q => q.classList.toggle('on', q === b)); set(r); }, { on: !r }); return b; });
+    el.append(rail(rs, 'opts'), h('p.hint', {}, D().collage ? 'Les cases s’adaptent au format.' : 'Rien n’est coupé : le fond remplit la place ajoutée.'));
+  }, done: () => fit() });
+} });
+
+/* ---------- texte ---------- */
+export const loadFont = async (f, w = 400) => { try { await document.fonts.load(`${w} 40px "${f}"`); } catch { /* police système à la place */ } bumpFonts(); };
+export function newText(o = {}) { const l = newLayer('text', { text: 'Ton texte', font: 'Onest', weight: 700, size: U() * .11, fill: '#ffffff', align: 'center', x: D().w / 2, y: D().h / 2, ...o }); fitText(l); return l; }
+function editText(l, isNew, before) {
+  const L = find(l); startTool({ title: 'Texte', before, compare: false, stage: { lockSel: true }, body(el) {
+    const ta = h('textarea', { rows: 2, value: isNew ? '' : l.text, placeholder: 'Écris ici', 'aria-label': 'Texte', oninput: () => { const t = L(); t.text = ta.value || ' '; if (!t.wrap && t.w > D().w * .92 && !t.curve) t.wrap = D().w * .84; fitText(t); refresh(); } });
+    el.append(ta, isNew ? styles(L) : ''); if (isNew) { L().text = ' '; } requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
+  }, apply() { const t = L(); if (!t.text.trim()) { D().layers = D().layers.filter(x => x.id !== t.id); ed.sel = null; } }, done: () => window.scrollTo(0, 0) });
+}
+def({ id: 'text', label: 'Texte', icon: 'ph:text-t', open() { editNew(newText({ fill: autoInk() })); } });
+function autoInk() { try { const c = renderDoc(D(), 24 / Math.max(D().w, D().h), { full: 'proxy' }), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; s += (d[i] * .21 + d[i + 1] * .72 + d[i + 2] * .07) * a + 255 * (1 - a); n++; } return s / n > 150 ? '#111214' : '#ffffff'; } catch { return '#111214'; } }
+function editNew(l) { const before = { doc: clone(D()), sel: ed.sel }; D().layers.push(l); ed.sel = l.id; emit('select'); editText(l, true, before); }
+def({ id: 'edit', label: 'Modifier', icon: 'ph:keyboard', open(l) { if (l?.type === 'text') editText(l); } });
+const tool = (id, label, ic, title, body, o = {}) => def({ id, label, icon: 'ph:' + ic, open(l) { if (!l) return; const L = find(l); startTool({ title, stage: { lockSel: true }, body: el => body(el, L, l), ...o }); } });
+tool('font', 'Police', 'text-aa', 'Police', (el, L) => {
+  const g = h('.fonts'); let w = L().weight || 400;
+  FONTS.forEach(f => { const b = h('button.font', { type: 'button', style: { fontFamily: `"${f.f}"`, fontWeight: f.w?.[f.w.length - 1] || 400 }, 'aria-pressed': String(L().font === f.f), onclick: async () => { const ww = f.w ? (f.w.includes(w) ? w : f.w[f.w.length - 1]) : 400; await loadFont(f.f, ww); const t = L(); if (!t) return; t.font = f.f; t.weight = ww; fitText(t); refresh(); [...g.children].forEach(c => c.setAttribute('aria-pressed', String(c === b))); paintW(f); } }, f.n || f.f); g.append(b); });
+  const ws = h('.row.center.wrap'); const paintW = f => ws.replaceChildren(...(f?.w?.length > 1 ? [seg(f.w.map(x => ({ id: x, label: { 300: 'Léger', 400: 'Normal', 500: 'Moyen', 600: 'Demi-gras', 700: 'Gras', 800: 'Extra-gras', 900: 'Noir' }[x] })), L().weight, async v => { w = v; await loadFont(f.f, v); L().weight = v; fitText(L()); refresh(); })] : []));
+  paintW(FONTS.find(f => f.f === L().font)); el.append(g, ws);
+}, { tall: true });
+tool('color', 'Couleur', 'palette', 'Couleur du texte', (el, L) => { const ang = dial({ label: 'Angle du dégradé', min: 0, max: 360, def: 160, value: L().fill?.a ?? 160, unit: '°', oninput: v => { if (L().fill.s) { L().fill = { ...L().fill, a: v }; refresh(); } } }); ang.hidden = !L().fill?.s; el.append(colors(L().fill, c => { L().fill = c; ang.hidden = !c.s; refresh(); }, { grads: true, auto: palette() }), ang); });
+function styles(L) { return rail(TEXTSTYLES.map(s => { const c = mkCanvas(168, 108), x = c.getContext('2d'), b = h('button.card.wide', { type: 'button', 'aria-label': 'Style ' + s.n, onclick: async () => { await loadFont(s.o.font, s.o.weight || 400); const t = L(); if (!t) return; for (const k of ['stroke', 'box', 'shadow', 'hollow', 'upper', 'italic', 'ls', 'lh', 'curve', 'outline']) delete t[k]; Object.assign(t, clone(s.o)); t.weight = s.o.weight || 400; fitText(t); refresh(); } }, c, h('span.lb', {}, s.n));
+  const go = () => { x.clearRect(0, 0, 168, 108); x.fillStyle = s.bg || '#d9dbe0'; x.fillRect(0, 0, 168, 108); const t = { ...newLayer('text', { text: 'Abc', align: 'center', size: 44, x: 0, y: 0 }), ...clone(s.o), weight: s.o.weight || 400 }; fitText(t); const k = Math.min(1, 138 / t.w, 84 / t.h); t.size *= k; fitText(t); t.x = 84; t.y = 54; import('../render.js').then(r => r.drawLayer(x, t, 1, 'export')); }; loadFont(s.o.font, s.o.weight || 400).then(go); return b; }), 'cards'); }
+tool('textstyle', 'Styles', 'text-t-slash', 'Styles', (el, L) => el.append(styles(L)));
+tool('spacing', 'Mise en page', 'text-align-center', 'Mise en page', (el, L) => { const up = f => live(v => { f(L(), v); fitText(L()); }); el.append(h('.row.center.wrap', {}, seg([{ id: 'left', label: 'À gauche', icon: 'ph:text-align-left' }, { id: 'center', label: 'Centré', icon: 'ph:text-align-center' }, { id: 'right', label: 'À droite', icon: 'ph:text-align-right' }], L().align, v => { L().align = v; refresh(); }), pill('MAJUSCULES', e => { L().upper = !L().upper; e.currentTarget.setAttribute('aria-pressed', String(L().upper)); fitText(L()); refresh(); }, { on: !!L().upper }), pill('Italique', e => { L().italic = !L().italic; e.currentTarget.setAttribute('aria-pressed', String(L().italic)); fitText(L()); refresh(); }, { on: !!L().italic })),
+  h('.dials', {}, dial({ label: 'Espacement', min: -20, max: 100, value: (L().ls || 0) * 100, oninput: up((l, v) => l.ls = v / 100), onchange: still }), dial({ label: 'Interligne', min: 60, max: 250, def: 115, value: (L().lh || 1.15) * 100, unit: ' %', oninput: up((l, v) => l.lh = v / 100), onchange: still }))); });
+tool('curve', 'Courbure', 'rainbow', 'Texte courbé', (el, L) => el.append(dial({ label: 'Courbure', value: L().curve || 0, oninput: live(v => { L().curve = Math.abs(v) < 2 ? 0 : v; fitText(L()); }), onchange: still })));
+tool('textbox', 'Contour et bloc', 'text-outdent', 'Contour et bloc', (el, L) => { const st = L().stroke || { c: '#111214', w: 0 }, bx = L().box; let on = bx || { c: '#111214', r: .2, pad: .3 }; const z = h('.pzone'), show = t => { z.replaceChildren(); if (t === 's') z.append(dial({ label: 'Épaisseur', min: 0, max: 40, value: (L().stroke?.w || 0) * 100, oninput: live(v => { L().stroke = { ...(L().stroke || st), w: v / 100 }; }), onchange: still }), colors(L().stroke?.c || st.c, c => { L().stroke = { w: L().stroke?.w || .1, c }; refresh(); }, { auto: palette() }), h('.row.center', {}, pill('Contour seul', e => { L().hollow = !L().hollow; if (L().hollow && !L().stroke?.w) L().stroke = { c: typeof L().fill === 'string' ? L().fill : '#ffffff', w: .08 }; e.currentTarget.setAttribute('aria-pressed', String(L().hollow)); refresh(); }, { on: !!L().hollow })));
+  else z.append(colors(L().box?.c || null, c => { L().box = c ? { ...on, ...(L().box || {}), c } : null; fitText(L()); refresh(); }, { none: true, grads: true, auto: palette() }), h('.dials', {}, dial({ label: 'Marge', min: 0, max: 120, def: 30, value: (L().box?.pad ?? .3) * 100, oninput: live(v => { on.pad = v / 100; if (L().box) { L().box.pad = v / 100; fitText(L()); } }), onchange: still }), dial({ label: 'Arrondi', min: 0, max: 100, def: 20, value: (L().box?.r ?? .2) * 100, oninput: live(v => { on.r = v / 100; if (L().box) L().box.r = v / 100; }), onchange: still }))); }; el.append(h('.row.center', {}, seg([{ id: 's', label: 'Contour' }, { id: 'b', label: 'Bloc' }], 's', show)), z); show('s'); });
+
+/* ---------- style commun ---------- */
+export const BLENDS = [['source-over', 'Normal'], ['multiply', 'Produit'], ['screen', 'Écran'], ['overlay', 'Incrustation'], ['soft-light', 'Lumière douce'], ['hard-light', 'Lumière crue'], ['darken', 'Obscurcir'], ['lighten', 'Éclaircir'], ['color-dodge', 'Densité −'], ['color-burn', 'Densité +'], ['lighter', 'Addition'], ['difference', 'Différence'], ['exclusion', 'Exclusion'], ['hue', 'Teinte'], ['saturation', 'Saturation'], ['color', 'Couleur'], ['luminosity', 'Luminosité']];
+tool('blend', 'Fusion', 'intersect', 'Opacité et fusion', (el, L) => { const bs = BLENDS.map(([id, n]) => { const b = pill(n, () => { L().blend = id; bs.forEach(q => q.setAttribute('aria-pressed', String(q === b))); refresh(); reveal(b); }, { on: L().blend === id }); return b; }); el.append(dial({ label: 'Opacité', min: 0, max: 100, def: 100, value: L().op * 100, unit: ' %', oninput: live(v => L().op = v / 100), onchange: still }), rail(bs, 'pills')); }, { stage: { lockSel: false } });
+tool('shadow', 'Ombre', 'drop-half-bottom', 'Ombre', (el, L) => { const s0 = { o: .45, b: .06, x: 0, y: .05, c: '#000000' }; if (!L().shadow) L().shadow = { ...s0 }; const S = () => L().shadow; const K = [['o', 'Opacité', 0, 100, 45], ['b', 'Flou', 0, 40, 6], ['x', 'Décalage horizontal', -60, 60, 0], ['y', 'Décalage vertical', -60, 60, 5]]; let k = K[0]; const d = dial({ label: k[1], min: 0, max: 100, def: 45, value: S().o * 100, oninput: live(v => S()[k[0]] = v / 100), onchange: still }); el.append(d, h('.ptabs', {}, K.map(q => h('button.cat', { type: 'button', 'aria-pressed': String(q === k), onclick: e => { k = q; d.set(S()[q[0]] * 100, { min: q[2], max: q[3], def: q[4] }); d.querySelector('.dname').textContent = q[1]; [...e.currentTarget.parentNode.children].forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, q[1]))), colors(S().c, c => { S().c = c; refresh(); }), h('.row.center', {}, pill('Retirer l’ombre', () => { L().shadow = { ...S(), o: 0 }; d.set(k[0] === 'o' ? 0 : d.get()); refresh(); }))); refresh(); }, {});
+tool('outline', 'Liseré', 'selection-all', 'Liseré', (el, L) => { if (!L().outline) L().outline = { w: .035, c: '#ffffff' }; el.append(dial({ label: 'Épaisseur', min: 0, max: 15, step: .1, def: 3.5, value: L().outline.w * 100, oninput: live(v => L().outline.w = v / 100), onchange: still }), colors(L().outline.c, c => { L().outline.c = c; refresh(); }, { auto: palette() })); refresh(); });
+tool('cropshape', 'Découpe', 'shapes', 'Découpe en forme', (el, L) => { const bs = [null, ...CROPS].map(id => { const c = mkCanvas(60, 60), x = c.getContext('2d'); x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink'); if (id) x.translate(4, 4), x.fill(shapePath(id, 52, 52), SHAPES[id].rule || 'nonzero'); else { x.fillRect(4, 10, 52, 40); } const b = round(id ? SHAPES[id].n : 'Aucune', c, () => { L().crop = id; bs.forEach(q => q.classList.toggle('on', q === b)); refresh(); }, { on: (L().crop || null) === id }); return b; }); el.append(rail(bs, 'opts shapes'), dial({ label: 'Coins arrondis', min: 0, max: 100, value: (L().rad || 0) * 100, oninput: live(v => { L().rad = v / 100; }), onchange: still })); });
+
+/* ---------- formes ---------- */
+def({ id: 'shapes', label: 'Formes', icon: 'ph:shapes', open(sel) {
+  const s = sel?.type === 'shape' ? sel : null, ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
+  const g = h('.grid.shapesgrid', {}, Object.entries(SHAPES).map(([id, o]) => { const c = mkCanvas(96, 96), x = c.getContext('2d'); x.translate(14, 14); x.fillStyle = x.strokeStyle = ink; x.lineWidth = 5; x.lineCap = x.lineJoin = 'round'; const p = shapePath(id, 68, 68); o.open ? x.stroke(p) : x.fill(p, o.rule || 'nonzero'); return h('button.gitem', { type: 'button', 'aria-label': o.n, title: o.n, onclick: () => { d.close(); if (s) { s.shape = id; commit(); return; } const u = U() * .36, flat = ['line', 'under', 'tape', 'brush', 'wave', 'zig', 'ribbon', 'arrowl'].includes(id); addLayer(newLayer('shape', { shape: id, name: o.n, w: flat ? u * 1.6 : u, h: flat ? u * .5 : u, x: D().w / 2, y: D().h / 2, fill: '#2b5bff', ...(o.open ? { stroke: { w: flat ? .12 : .06, c: '#111214' } } : {}) })); commit(); } }, c); }));
+  const d = dialog(s ? 'Changer de forme' : 'Formes', g);
+} });
+tool('shapefill', 'Couleur', 'palette', 'Couleur de la forme', (el, L) => { const ang = dial({ label: 'Angle du dégradé', min: 0, max: 360, def: 160, value: L().fill?.a ?? 160, unit: '°', oninput: v => { if (L().fill?.s) { L().fill = { ...L().fill, a: v }; refresh(); } } }); ang.hidden = !L().fill?.s; el.append(colors(L().fill, c => { L().fill = c; ang.hidden = !c?.s; if (!c && !L().stroke?.w) L().stroke = { w: .05, c: '#111214' }; refresh(); }, { none: !SHAPES[L().shape].open, grads: true, auto: palette() }), ang); });
+tool('shapeline', 'Contour', 'circle-dashed', 'Contour de la forme', (el, L) => { const open = SHAPES[L().shape].open; el.append(h('.dials', {}, dial({ label: 'Épaisseur', min: 0, max: 40, step: .5, value: (L().stroke?.w || 0) * 100, oninput: live(v => L().stroke = { c: '#111214', ...(L().stroke || {}), w: v / 100 }), onchange: still }), L().shape === 'rect' ? dial({ label: 'Arrondi', min: 0, max: 100, value: (L().rad || 0) * 100, oninput: live(v => L().rad = v / 100), onchange: still }) : null), open ? '' : colors(L().stroke?.c || '#111214', c => { L().stroke = { w: L().stroke?.w || .05, c }; refresh(); }, { auto: palette() }), h('.row.center', {}, pill('Pointillé', e => { L().dash = !L().dash; e.currentTarget.setAttribute('aria-pressed', String(L().dash)); refresh(); }, { on: !!L().dash }))); });
+
+/* ---------- stickers ---------- */
+let packs; const svgUrl = (b, vb = '0 0 32 32') => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb}" width="1024" height="1024">${b}</svg>`);
+async function rasterSvg(body) { const i = new Image(); i.src = svgUrl(body); await i.decode(); const c = mkCanvas(768, 768); c.getContext('2d').drawImage(i, 0, 0, 768, 768); return c; }
+export function putSticker(c, name) { const m = U() * .32 / Math.max(c.width, c.height); addLayer(newLayer('image', { name: name || 'Sticker', bmp: addBitmap(c), w: c.width * m, h: c.height * m, x: D().w / 2, y: D().h / 2 })); commit(); }
+const recents = () => { try { return JSON.parse(localStorage.recentStickers || '[]'); } catch { return []; } };
+def({ id: 'stickers', label: 'Stickers', icon: 'ph:sticker', async open() {
+  const grid = h('.grid.stk'), q = h('input.search', { type: 'search', placeholder: 'Chercher un sticker', 'aria-label': 'Chercher un sticker', oninput: () => paint() }); let cat = 0; const names = ['Les miens', 'Récents'];
+  const tabs = h('.tabsbox'), d = dialog('Stickers', [q, tabs, grid]); d.classList.add('tall');
+  try { packs ||= await fetch('/stickers/index.json').then(r => { if (!r.ok) throw 0; return r.json(); }); } catch { grid.replaceChildren(h('p.empty', {}, 'Les stickers ne sont pas encore téléchargés : reconnecte-toi une fois.')); packs = null; return; }
+  const all = packs.cats.map(c => c.n); cat = 2; tabs.append(cats([...names, ...all], cat, i => { cat = i; q.value = ''; paint(); }));
+  const add = async (s, src) => { d.close(); try { const body = src || (await pack(s.c))[s.id]; putSticker(await rasterSvg(body), s.l); localStorage.recentStickers = JSON.stringify([s.id, ...recents().filter(x => x !== s.id)].slice(0, 40)); } catch (e) { console.error(e); toast('Ce sticker n’a pas pu être chargé.'); } };
+  const cache = {}; const pack = c => cache[c] ||= fetch('/stickers/' + c + '.json').then(r => r.json());
+  let token = 0; async function paint() {
+    const t = ++token, v = q.value.trim().toLocaleLowerCase('fr').normalize('NFD').replace(/\p{M}/gu, ''); grid.scrollTop = 0;
+    if (!v && cat === 0) { const mine = await myStickers(); if (t !== token) return; grid.replaceChildren(h('button.gitem.plus', { type: 'button', onclick: async () => { const f = await pickFiles(true); for (const x of f) { try { await saveSticker(await fileToCanvas(x, 1400)); } catch (e) { toast(e.message); } } paint(); } }, icon('ph:plus'), h('span', {}, 'Importer')), ...mine.map(s => { const u = URL.createObjectURL(s.blob), im = h('img', { src: u, alt: 'Mon sticker', loading: 'lazy' }); return h('.gwrap', {}, h('button.gitem', { type: 'button', 'aria-label': 'Ajouter ce sticker', onclick: async () => { d.close(); putSticker(await fileToCanvas(s.blob, 1400), 'Sticker'); } }, im), btn('Supprimer', 'ph:x', async () => { await deleteSticker(s.id); paint(); }, 'gdel')); })); if (!mine.length) grid.append(h('p.empty', {}, 'Détoure une photo puis « Garder en sticker » pour remplir cet espace.')); return; }
+    let list = v ? packs.items.filter(s => s.k.includes(v)).slice(0, 160) : cat === 1 ? recents().map(id => packs.items.find(s => s.id === id)).filter(Boolean) : packs.items.filter(s => s.c === cat - 2);
+    if (!list.length) { grid.replaceChildren(h('p.empty', {}, v ? 'Rien pour cette recherche.' : 'Tes derniers stickers utilisés apparaîtront ici.')); return; }
+    const bodies = Object.fromEntries(await Promise.all([...new Set(list.map(s => s.c))].map(async c => [c, await pack(c)]))); if (t !== token) return;
+    grid.replaceChildren(...list.map(s => h('button.gitem', { type: 'button', 'aria-label': s.l, title: s.l, onclick: () => add(s, bodies[s.c][s.id]) }, h('img', { src: svgUrl(bodies[s.c][s.id]), alt: '', loading: 'lazy', decoding: 'async' }))));
+  }
+  paint();
+} });

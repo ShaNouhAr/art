@@ -1,0 +1,24 @@
+# Secrets et données
+*.env
+acces.conf
+auth/donnees/
+# Réglages de cette machine (voir compose.example.yaml)
+compose.yaml
+# Produits par tools/build.mjs
+node_modules/
+/dev/
+/stage/
+/dist/
+/dist.avant/
+/src/icons.gen.js
+/static/fonts/
+/static/mp/
+/static/ort/
+/static/stickers/
+# Brouillons
+/avant-google/
+/refs/
+/test/out/
+/tools/shots.cjs
+/tools/cmp.mjs
+/tools/probe*.mjs

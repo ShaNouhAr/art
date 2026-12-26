@@ -1,0 +1,1 @@
+require('../tools/t.cjs').run(async T=>{await T.open('p1027');let j=JSON.stringify(await T.p.evaluate(()=>__art.ed.doc));for(const l of ['Réglages','Fond','Format','Dessin','Déformer','Tampon','Cadre']){await T.tool(l);await T.p.waitForTimeout(300);await T.ok();const s=await T.st(),n=JSON.stringify(await T.p.evaluate(()=>__art.ed.doc));if(s.hi){console.log(l,j,'\n',n);break}}})

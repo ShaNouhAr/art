@@ -1,0 +1,23 @@
+// Parcours de connexion complet sur la copie isolée (test/banc-auth.sh monte).
+const net=require('net'),assert=require('assert'),G=require('./google-faux.cjs');
+net.createServer(c=>{const u=net.connect(80,'art-test');c.pipe(u).pipe(c);c.on('error',()=>u.destroy());u.on('error',()=>c.destroy())}).listen(4190,'127.0.0.1');
+const U='http://localhost:4190/',ok=m=>console.log('ok',m);
+require('../tools/t.cjs').run(async T=>{const ctx=async(o={})=>{const c=await T.b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true,...o}),p=await c.newPage();p.setDefaultTimeout(12000);p.errs=[];p.on('pageerror',e=>!p.hl&&p.errs.push(p.url()+' '+(p.etape||'')+' '+e.message.slice(0,120)));p.on('console',m=>m.type()==='error'&&!p.hl&&!/40[019]|ERR_INTERNET|GPU|GL/.test(m.text())&&p.errs.push((p.etape||'')+' '+m.text().slice(0,160)));return p};
+ const photo=async p=>{const [f]=await Promise.all([p.waitForEvent('filechooser'),p.click('.drop')]);await f.setFiles(T.ph('p64'));await p.waitForSelector('#editor:not([hidden])');await p.waitForTimeout(1500);await p.goBack();await p.waitForSelector('.proj')};
+ const entre=async(p,e)=>{G.email=e;await p.waitForSelector('.g');await p.click('.g')};
+ const dehors=async p=>{await p.waitForSelector('.g',{timeout:15000})},sw=p=>p.evaluate(()=>navigator.serviceWorker.ready.then(()=>new Promise(r=>setTimeout(r,800))));
+ const i=await ctx();await i.goto(U);await i.screenshot({path:__dirname+'/out/entree.png'});
+ await entre(i,'inconnu@test.fr');await i.waitForFunction(()=>/inconnu@test\.fr/.test(document.getElementById('m')?.textContent));await i.screenshot({path:__dirname+'/out/refus.png'});ok('inconnu : '+await i.textContent('#m'));
+ G.refuse=true;await i.click('.g');await i.waitForFunction(()=>/annul/.test(document.getElementById('m')?.textContent));G.refuse=false;ok('annulation Google');
+ await entre(i,'invite@test.fr');await i.waitForSelector('[aria-label="Ton compte"]');assert(!await i.$('[aria-label="Comptes autorisés"]'));await sw(i);await photo(i);ok('invité entré, sans bouton admin');
+ i.hl=true;await i.context().setOffline(true);await i.reload();await i.waitForSelector('.proj');await i.waitForTimeout(800);await i.context().setOffline(false);await i.waitForTimeout(300);i.hl=false;ok('hors ligne');
+ const a=await ctx();await a.goto(U);await entre(a,'chef@test.fr');await a.click('[aria-label="Comptes autorisés"]');await a.waitForSelector('.acl li:nth-child(2)');await a.fill('.aclf input','pas un mail');await a.keyboard.press('Enter');await a.waitForFunction(()=>document.querySelector('.aclm').textContent);ok('refus : '+await a.textContent('.aclm'));
+ await a.fill('.aclf input','nouvelle.personne@exemple.fr');await a.click('.aclf button');await a.waitForSelector('.acl li:nth-child(3)');await a.waitForTimeout(400);await a.screenshot({path:__dirname+'/out/panel.png'});ok('ajout : '+(await a.$$eval('.acl b',b=>b.map(x=>x.textContent))).join(', '));
+ await a.click('[aria-label="Retirer invite@test.fr"]');await a.waitForTimeout(300);await a.screenshot({path:__dirname+'/out/retirer.png'});await a.click('.pill.danger');await a.waitForFunction(()=>document.querySelectorAll('.acl li').length===2);ok('invité retiré');
+ i.etape='retiré';await i.reload();await dehors(i);assert.equal((await i.evaluate(()=>caches.keys())).filter(k=>k.startsWith('app-')).length,0);assert.equal(await i.evaluate(()=>navigator.serviceWorker.getRegistrations().then(r=>r.length)),0);await i.reload();await dehors(i);ok('l’invité retiré est mis dehors, appli installée comprise');
+ await a.fill('.aclf input','invite@test.fr');await a.click('.aclf button');await a.waitForSelector('.acl li:nth-child(3)');await entre(i,'invite@test.fr');await i.waitForSelector('.proj');i.etape='remis';ok('remis dans la liste, projet conservé');
+ await i.click('[aria-label="Ton compte"]');await i.waitForTimeout(300);await i.screenshot({path:__dirname+'/out/compte.png'});await i.click('.dlg footer .pill');await dehors(i);await i.reload();await dehors(i);ok('déconnexion');
+ await i.click('.c');await i.waitForSelector('main h2');await i.screenshot({path:__dirname+'/out/conf.png'});ok('confidentialité');
+ const d=await ctx({viewport:{width:1280,height:800},deviceScaleFactor:1,isMobile:false,hasTouch:false,colorScheme:'dark'});await d.goto(U);await entre(d,'chef@test.fr');await d.waitForSelector('[aria-label="Comptes autorisés"]');await d.waitForTimeout(800);await d.click('[aria-label="Comptes autorisés"]');await d.waitForSelector('.acl li');await d.waitForTimeout(400);await d.screenshot({path:__dirname+'/out/panel-pc.png'});
+ console.log('erreurs',[...i.errs,...a.errs,...d.errs]);
+},{url:'about:blank'}).then(()=>process.exit(),e=>{console.error(e);process.exit(1)});

@@ -1,0 +1,1 @@
+for(const desk of [true,false])require('./t.cjs').run(async T=>{await T.open('p1027');await T.tool('Filtres');await T.p.waitForTimeout(4500);await T.p.click('.card[aria-label="Portra"]');await T.p.waitForTimeout(900);await T.p.screenshot({path:__dirname+'/../static/icons/ecran-'+(desk?'large':'mobile')+'.png'})},{desk})

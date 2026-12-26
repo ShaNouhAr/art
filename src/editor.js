@@ -1,0 +1,132 @@
+// Écran d'édition : barres, rail d'outils contextuel, cycle de vie des outils.
+import { ed, on, emit, clone, commit, go, selected, layer, target, baseLayer, select, removeLayer, addLayer, uid, changed, saveNow, bmp, isTouch } from './state.js';
+import { h, icon, btn, round, rail, toast, menu, reveal } from './ui.js';
+import { initStage, render, fit } from './stage.js';
+import { renderDoc, dropCaches } from './render.js';
+
+const TOOLS = new Map();
+export const def = t => TOOLS.set(t.id, t);
+let root, panel, dock, top, layersBox, nameEl, undoB, redoB, snap, cur, ctxbar;
+
+export const refresh = () => { changed(); };
+
+/** Empreinte d'un document sans les champs vides : valider sans rien changer n'ajoute pas d'étape. */
+const sig = d => JSON.stringify(d, (k, v) => v == null ? undefined : v);
+/** Ouvre un outil. t : {title, body(el), stage, apply, cancel, live} */
+export function startTool(t) {
+  if (cur) endTool(false);
+  snap = t.before || { doc: clone(ed.doc), sel: ed.sel }; cur = t; ed.tool = t.stage || {}; ed.tool.lockSel ??= true;
+  const body = h('.pbody'), ok = h('button.ibtn.ok', { type: 'button', 'aria-label': 'Valider', title: 'Valider', onclick: () => endTool(true) }, icon('ph:check'));
+  const cmp = t.compare !== false && h('button.ibtn', { type: 'button', 'aria-label': 'Maintenir pour comparer', title: 'Maintenir pour comparer' }, icon('ph:square-split-horizontal'));
+  if (cmp) { const d0 = () => { if (cur !== t || cmp._d) return; cmp._d = ed.doc; ed.doc = clone(snap.doc); ed.tool.compare = true; t.onCompare?.(true); render(); }, d1 = () => { if (!cmp._d) return; ed.doc = cmp._d; cmp._d = null; ed.tool.compare = false; t.onCompare?.(false); render(); }; cmp.addEventListener('pointerdown', e => { cmp.setPointerCapture(e.pointerId); d0(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cmp.addEventListener(n, d1); cmp.addEventListener('contextmenu', e => e.preventDefault()); }
+  panel.replaceChildren(h('.phead', {}, btn('Annuler', 'ph:x', () => endTool(false), 'ibtn'), h('h2', {}, t.title), h('.pact', {}, t.actions, cmp), ok), body);
+  root.classList.add('tooling'); root.classList.toggle('wide', !!t.tall); panel.hidden = false; dock.hidden = true;
+  t.el = body; t.body?.(body); emit('tool'); render(); return body;
+}
+export async function endTool(ok, silent) {
+  const t = cur; if (!t) return;
+  try {
+    if (ok) { const r = await t.apply?.(); if (r === false) return; } else t.cancel?.();
+  } catch (e) { if (!e.cancelled) { console.error(e); toast(e.message); } if (ok) return; }
+  if (cur !== t) return;
+  cur = null; ed.tool = null; t.done?.(ok);
+  if (!ok) { ed.doc = snap.doc; ed.sel = layer(snap.sel) ? snap.sel : null; }
+  panel.hidden = true; dock.hidden = false; root.classList.remove('tooling', 'wide');
+  emit('select'); emit('tool');
+  if (ok && sig(ed.doc) !== sig(snap.doc)) commit(); else render();
+}
+export const toolOpen = () => cur;
+export async function openTool(id, arg) {
+  const t = TOOLS.get(id); if (!t) return;
+  if (cur) await endTool(true); if (cur) return;
+  if (t.needs === 'image') {
+    const l = target();
+    if (!l) { const s = ed.doc.layers.find(l => l.slot && !l.bmp); if (s) { toast('Ajoute d’abord une photo.'); emit('fillslot', s); } else toast(ed.doc.layers.length ? 'Sélectionne une photo pour cet outil.' : 'Ajoute d’abord une photo.'); return; }
+    if (l.hidden) return toast('Cette photo est masquée : affiche-la dans les calques.');
+    if (selected() !== l && !l.base) select(l.id);
+    return t.open(l, arg);
+  }
+  return t.open(selected(), arg);
+}
+
+/* ---------- rail contextuel ---------- */
+const PHOTO = ['crop', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'liquify', 'clone', 'upscale'];
+const MAIN = ['crop', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', '|', 'addphoto', 'text', 'stickers', 'shapes', 'draw', '|', 'frame', 'bg', 'format', 'expose', '|', 'liquify', 'clone', 'upscale'];
+const CTX = {
+  image: ['replace', 'cutout', 'mask', 'cropshape', 'adjust', 'looks', 'fx', 'crop', '|', 'outline', 'shadow', 'blend', '|', 'erase', 'portrait', 'hair', 'liquify', 'clone', 'upscale', 'mysticker'],
+  slot: ['replace', 'swap', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'flip', 'turn'],
+  text: ['edit', 'font', 'color', 'textstyle', 'spacing', 'curve', 'textbox', '|', 'outline', 'shadow', 'blend'],
+  shape: ['shapefill', 'shapeline', 'shapes', '|', 'shadow', 'blend'],
+};
+function item(id) {
+  if (id === '|') return h('span.sep');
+  const t = TOOLS.get(id); if (!t) { console.warn('outil absent', id); return null; }
+  return round(t.label, t.icon, () => openTool(id), { dot: t.dot?.() });
+}
+function paintDock() {
+  if (!ed.doc) return; const s = selected();
+  const collage = ed.doc.collage && !s; let ids = s ? (s.slot ? (s.bmp ? CTX.slot : ['replace']) : CTX[s.type]) : collage ? ['layout', 'colstyle', 'format', 'bg', '|', 'text', 'stickers', 'shapes', 'draw', 'addphoto', '|', 'frame'] : MAIN;
+  if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'stickers', 'shapes', 'draw', '|', 'bg', 'format', 'frame'];
+  const r = rail(ids.map(item)); ctxbar.replaceChildren();
+  if (s) {
+    const a = ed.doc.layers, i = a.indexOf(s);
+    ctxbar.append(h('button.back', { type: 'button', onclick: () => select(null), 'aria-label': 'Fermer la sélection' }, icon('ph:caret-left'), h('span', {}, kind(s))), h('.grow'),
+      ...(s.slot ? [btn('Vider', 'ph:trash', () => removeLayer(s.id), 'ibtn')] : [
+        btn('Descendre', 'ph:arrow-line-down', () => shift(s, -1), 'ibtn'), btn('Monter', 'ph:arrow-line-up', () => shift(s, 1), 'ibtn'),
+        btn('Miroir', 'ph:flip-horizontal', () => { s.fx = !s.fx; commit(); }, 'ibtn'), btn('Dupliquer', 'ph:copy', dup, 'ibtn'), btn('Supprimer', 'ph:trash', () => removeLayer(s.id), 'ibtn')]));
+    if (!s.slot) { ctxbar.children[2].disabled = i <= 0 || a[i - 1]?.base; ctxbar.children[3].disabled = i === a.length - 1; }
+  }
+  ctxbar.hidden = !s; const old = dock.querySelector('.rail'), keep = old && dock._k === ids.join() ? old.scrollLeft : 0; dock._k = ids.join();
+  old ? old.replaceWith(r) : dock.append(r); r.scrollLeft = keep;
+}
+export const kind = l => l.name || ({ image: 'Image', text: 'Texte', shape: 'Forme' })[l.type];
+export function shift(l, d) { const a = ed.doc.layers, i = a.indexOf(l), j = i + d; if (j < 0 || j >= a.length || a[j].base) return; a.splice(i, 1); a.splice(j, 0, l); commit(); emit('select'); }
+export function dup() { const s = selected(); if (!s || s.slot) return; const c = { ...clone(s), id: uid(), base: false }, o = Math.min(ed.doc.w, ed.doc.h) * .04; c.x += o; c.y += o; addLayer(c, ed.doc.layers.indexOf(s) + 1); commit(); }
+
+/* ---------- calques ---------- */
+let layersOpen = false;
+export function toggleLayers(v = !layersOpen) { layersOpen = v; root.classList.toggle('withlayers', v); layersBox.hidden = !v; if (v) paintLayers(); }
+let thT;
+function paintLayers() { clearTimeout(thT); thT = setTimeout(paintLayersNow, 60); }
+function paintLayersNow() {
+  if (!layersOpen || !ed.doc) return; const list = h('ol.llist'), a = ed.doc.layers;
+  for (let i = a.length - 1; i >= 0; i--) {
+    const l = a[i], th = renderDoc({ ...ed.doc, bg: { type: 'none' }, frame: null, w: Math.max(l.w, l.h) * 1.1, h: Math.max(l.w, l.h) * 1.1, layers: l.slot && !l.bmp ? [] : [{ ...l, x: Math.max(l.w, l.h) * .55, y: Math.max(l.w, l.h) * .55, rot: 0, hidden: false, op: 1, blend: 'source-over' }] }, 72 / (Math.max(l.w, l.h) * 1.1), { full: 'proxy' }); th.className = 'lth';
+    const row = h('li', { class: (ed.sel === l.id ? 'on ' : '') + (l.hidden ? 'hid' : '') },
+      h('button.lname', { type: 'button', onclick: () => { if (cur) return; if (l.base) { select(null); toast('Photo de fond : tous les outils agissent dessus.'); } else select(l.id); } }, th, h('span', {}, l.type === 'text' ? l.text.split('\n')[0].slice(0, 28) || 'Texte' : kind(l))),
+      btn(l.hidden ? 'Afficher' : 'Masquer', l.hidden ? 'ph:eye-slash' : 'ph:eye', () => { l.hidden = !l.hidden; commit(); }, 'ibtn sm'),
+      l.base ? btn('Libérer la photo de fond', 'ph:lock-simple', () => { l.base = false; if (ed.doc.bg.type === 'none') ed.doc.bg = { type: 'none' }; commit(); select(l.id); toast('La photo se déplace maintenant comme un calque.'); }, 'ibtn sm')
+        : btn(l.locked ? 'Déverrouiller' : 'Verrouiller', l.locked ? 'ph:lock-simple' : 'ph:lock-simple-open', () => { l.locked = !l.locked; if (l.locked) select(null); commit(); }, 'ibtn sm'));
+    if (!l.base && !l.slot) dragRow(row, l);
+    list.append(row);
+  }
+  layersBox.replaceChildren(h('.phead', {}, h('h2', {}, 'Calques'), btn('Fermer', 'ph:x', () => toggleLayers(false), 'ibtn')), a.length ? list : h('p.empty', {}, 'Rien pour l’instant. Ajoute une photo, du texte ou un sticker.'));
+}
+function dragRow(row, l) {
+  const g = h('span.grip', { 'aria-hidden': 'true' }, icon('ph:dots-six-vertical')); row.append(g); let y0, idx;
+  g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); y0 = e.clientY; idx = 0; row.classList.add('drag'); });
+  g.addEventListener('pointermove', e => { if (y0 == null) return; const dy = e.clientY - y0; row.style.transform = `translateY(${dy}px)`; idx = -Math.round(dy / row.offsetHeight); });
+  const end = () => { if (y0 == null) return; y0 = null; row.classList.remove('drag'); row.style.transform = ''; const a = ed.doc.layers, i = a.indexOf(l), min = a.findIndex(x => !x.base && !x.slot), j = Math.max(Math.max(0, min), Math.min(a.length - 1, i + idx)); if (j !== i) { a.splice(i, 1); a.splice(j, 0, l); commit(); } };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+}
+
+export function initEditor(el, { home, exportDoc }) {
+  root = el;
+  nameEl = h('input.name', { 'aria-label': 'Nom du projet', maxLength: 60, onchange: e => { ed.doc.name = e.target.value.trim() || 'Sans titre'; ed.hist.forEach(d => d.name = ed.doc.name); saveNow(); }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } });
+  const hist = async d => { if (cur?.undo && d < 0 && cur.undo()) return; if (cur) { if (d < 0) endTool(false); return; } if (!go(d)) return; };
+  undoB = btn('Annuler l’action', 'ph:arrow-u-up-left', () => hist(-1), 'ibtn'); redoB = btn('Rétablir', 'ph:arrow-u-up-right', () => hist(1), 'ibtn');
+  top = h('header.top', {}, btn('Accueil', 'ph:house', home, 'ibtn'), nameEl, h('.grow'), undoB, redoB, btn('Calques', 'ph:stack', () => toggleLayers(), 'ibtn'), h('button.cta', { type: 'button', onclick: exportDoc }, icon('ph:export'), h('span', {}, 'Exporter')));
+  const stage = h('.stage'); panel = h('section.panel', { 'aria-live': 'off', hidden: true }); ctxbar = h('.ctx', { hidden: true }); dock = h('nav.dock', { 'aria-label': 'Outils' }, ctxbar); layersBox = h('aside.layers', { hidden: true });
+  el.append(top, stage, panel, dock, layersBox); initStage(stage); if (matchMedia('(min-width:900px)').matches) toggleLayers(true);
+  on((t, d) => {
+    if (t === 'select' || t === 'doc') paintDock();
+    if (t === 'select' || t === 'history' || t === 'doc') { if (layersOpen) paintLayers(); }
+    if (t === 'history' || t === 'doc') { undoB.disabled = ed.hi <= 0; redoB.disabled = ed.hi >= ed.hist.length - 1; paintDock(); }
+    if (t === 'tool') { undoB.disabled = !cur && ed.hi <= 0; redoB.disabled = !!cur || ed.hi >= ed.hist.length - 1; }
+    if (t === 'doc' && document.activeElement !== nameEl) nameEl.value = ed.doc.name;
+    if (t === 'undo') hist(d); if (t === 'toolcancel') endTool(false); if (t === 'toolapply') endTool(true); if (t === 'export') exportDoc();
+    if (t === 'dup') dup(); if (t === 'dbl') { if (d.type === 'text') { select(d.id); openTool('edit'); } else if (!d.slot) { select(d.id); } }
+    if (t === 'error') toast(d.message.split('\n')[0]);
+    if (t === 'savefail') toast(/quota/i.test(d?.name + d?.message) ? 'Plus de place sur l’appareil : exporte puis supprime d’anciens projets.' : 'La sauvegarde locale a échoué : pense à exporter.');
+  });
+}

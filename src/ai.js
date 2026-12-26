@@ -1,0 +1,72 @@
+// Appels aux modèles, avec progression et annulation.
+import { busy } from './ui.js';
+import { mkCanvas, resized, PROXY, MAX_SIDE, isTouch } from './state.js';
+let w, idle, n = 0; const wait = new Map();
+const kill = () => { w?.terminate(); w = null; };
+function call(op, args, label, transfer = []) {
+  clearTimeout(idle);
+  if (!w) { w = new Worker('/ai.worker.js', { type: 'module' }); w.onerror = e => { for (const x of wait.values()) x.ko(new Error(e.message || 'Le module IA n’a pas pu démarrer.')); wait.clear(); kill(); };
+    w.onmessage = ({ data: d }) => { const x = wait.get(d.id); if (!x) return; if (d.ok) { wait.delete(d.id); x.ok(d.ok); } else if (d.err) { wait.delete(d.id); x.ko(new Error(d.err)); } else if ('load' in d) busy.set(`Téléchargement du modèle (une seule fois) · ${d.mb.toFixed(0)} Mo`, d.load); else if (d.p != null) busy.set(x.label, d.p); else if (d.stage) busy.set(x.label, null); }; }
+  const id = ++n;
+  return new Promise((ok, ko) => {
+    wait.set(id, { ok, ko, label }); busy.show(label, () => { wait.delete(id); kill(); ko(Object.assign(new Error('Annulé'), { cancelled: true })); });
+    w.postMessage({ id, op, ...args }, transfer);
+  }).finally(() => { busy.hide(); idle = setTimeout(kill, 90000); });
+}
+const px = (c, x = 0, y = 0, W = c.width, H = c.height) => c.getContext('2d', { willReadFrequently: true }).getImageData(x, y, W, H);
+/** Masque alpha du sujet (canvas noir transparent). */
+export async function cutout(src) {
+  const s = mkCanvas(1024, 1024), x = s.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1024, 1024); x.imageSmoothingQuality = 'high'; x.drawImage(resized(src, 2048), 0, 0, 1024, 1024);
+  const d = px(s).data, r = await call('cutout', { px: d }, 'Recherche du sujet…', [d.buffer]);
+  const im = new ImageData(1024, 1024); for (let i = 0; i < r.a.length; i++) im.data[i * 4 + 3] = r.a[i]; x.putImageData(im, 0, 0);
+  const k = Math.min(1, PROXY / Math.max(src.width, src.height)), o = mkCanvas(src.width * k, src.height * k), y = o.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(s, 0, 0, o.width, o.height);
+  o._weak = r.weak; return o;
+}
+/** Efface la zone peinte (mask : canvas dont l'alpha marque la zone). */
+export async function erase(src, mask, label = 'Reconstruction du fond…') {
+  const mw = mask.width, mh = mask.height, md = px(mask).data; let x0 = mw, y0 = mh, x1 = -1, y1 = -1;
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) if (md[(y * mw + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const k = src.width / mw, W = (x1 - x0 + 1) * k, H = (y1 - y0 + 1) * k, m = Math.max(W, H) * .9 + 90;
+  const X = Math.max(0, Math.floor(x0 * k - m)), Y = Math.max(0, Math.floor(y0 * k - m)), X2 = Math.min(src.width, Math.ceil(x0 * k + W + m)), Y2 = Math.min(src.height, Math.ceil(y0 * k + H + m)), cw = X2 - X, ch = Y2 - Y;
+  const q = Math.min(1, 1400 / Math.max(cw, ch)), w1 = Math.round(cw * q), h1 = Math.round(ch * q);
+  const part = mkCanvas(w1, h1); part.getContext('2d').drawImage(src, X, Y, cw, ch, 0, 0, w1, h1);
+  const mm = mkCanvas(w1, h1), mx = mm.getContext('2d'); mx.drawImage(mask, X / k, Y / k, cw / k, ch / k, 0, 0, w1, h1);
+  const a = px(mm).data, hole = new Uint8Array(w1 * h1).fill(255); for (let i = 0; i < hole.length; i++) if (a[i * 4 + 3] > 40) hole[i] = 0;
+  const p = px(part).data, r = await call('erase', { px: p, mask: hole, w: w1, h: h1 }, label, [p.buffer]);
+  const res = mkCanvas(w1, h1), rx = res.getContext('2d'); rx.putImageData(new ImageData(r.px, w1, h1), 0, 0);
+  // Seule la zone peinte change, avec un léger fondu au bord.
+  const soft = mkCanvas(w1, h1), sx = soft.getContext('2d'); sx.filter = 'blur(1.5px)'; for (let i = 0; i < 4; i++) sx.drawImage(mm, 0, 0); sx.filter = 'none'; sx.globalCompositeOperation = 'source-in'; sx.drawImage(res, 0, 0);
+  const out = mkCanvas(src.width, src.height), ox = out.getContext('2d'); ox.drawImage(src, 0, 0); ox.globalCompositeOperation = src._opaque ? 'source-over' : 'source-atop'; ox.imageSmoothingQuality = 'high'; ox.drawImage(soft, X, Y, cw, ch); out._opaque = src._opaque; return out;
+}
+export async function upscale(src, factor) {
+  const max = Math.min(8192, Math.max(MAX_SIDE, 4096)), W = Math.round(src.width * factor), H = Math.round(src.height * factor), lim = Math.min(1, max / Math.max(W, H), Math.sqrt(16.7e6 / (W * H)));
+  const fw = Math.round(W * lim), fh = Math.round(H * lim), cap = Math.sqrt((isTouch ? 16e6 : 48e6) / 16 / (src.width * src.height)), inp = resized(src, Math.floor(Math.max(src.width, src.height) * Math.min(1, cap, fw / src.width / 2))), d = px(inp).data;
+  const gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null));
+  const r = await call('upscale', { px: d, w: inp.width, h: inp.height, gpu }, 'Agrandissement…', [d.buffer]);
+  const big = mkCanvas(inp.width * 4, inp.height * 4); big.getContext('2d').putImageData(new ImageData(r.px, big.width, big.height), 0, 0);
+  const out = resized(big, Math.max(fw, fh));
+  if (!src._opaque) { const x = out.getContext('2d'); x.globalCompositeOperation = 'destination-in'; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, out.width, out.height); }
+  out._opaque = src._opaque; return out;
+}
+
+/* ---------- visage et cheveux (MediaPipe) ---------- */
+let vision, faceL, segm;
+async function mp() { if (!vision) { const m = await import('/mp/vision_bundle.mjs'); vision = { m, fs: await m.FilesetResolver.forVisionTasks('/mp/wasm') }; } return vision; }
+export async function faces(src) {
+  busy.show('Recherche des visages…');
+  try {
+    const { m, fs } = await mp(); faceL ||= await m.FaceLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: '/models/face.task', delegate: 'CPU' }, runningMode: 'IMAGE', numFaces: 6, minFaceDetectionConfidence: .4 });
+    return faceL.detect(resized(src, 1600)).faceLandmarks;
+  } finally { busy.hide(); }
+}
+/** Masque des cheveux (classe 1) ou d'une autre classe. */
+export async function segment(src, cls) {
+  busy.show('Repérage des cheveux…');
+  try {
+    const { m, fs } = await mp(); segm ||= await m.ImageSegmenter.createFromOptions(fs, { baseOptions: { modelAssetPath: '/models/selfie.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true });
+    const s = resized(src, 1024), r = segm.segment(s), k = r.confidenceMasks[cls], f = k.getAsFloat32Array(), im = new ImageData(k.width, k.height); let sum = 0;
+    for (let i = 0; i < f.length; i++) { im.data[i * 4 + 3] = f[i] * 255; sum += f[i]; }
+    const o = mkCanvas(k.width, k.height); o.getContext('2d').putImageData(im, 0, 0); r.close(); o._cover = sum / f.length; return o;
+  } finally { busy.hide(); }
+}
