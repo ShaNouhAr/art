@@ -16,7 +16,6 @@ node_modules/
 /static/ort/
 /static/stickers/
 # Brouillons
-/avant-google/
 /refs/
 /test/out/
 /tools/shots.cjs

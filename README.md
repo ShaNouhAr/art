@@ -92,3 +92,7 @@ Tout se règle dans l'application, connecté en administrateur : Administration 
 - [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0) : visage et cheveux
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT), [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT), [Phosphor](https://phosphoricons.com) (MIT), polices [Fontsource](https://fontsource.org) (OFL)
 - Photos d'exemple sur [Unsplash](https://unsplash.com) : Alexander Shustov, Roksolana Zasiadko, André Spieker, Alexey Topolyanskiy, Webvilla
+
+## Licence
+
+Le code est sous licence [MIT](LICENSE). Les modèles, photos, polices et stickers cités ci-dessus gardent la leur.
