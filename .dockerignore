@@ -1,0 +1,12 @@
+*
+!nginx.conf
+!src
+!static
+!tools/package.json
+!tools/package-lock.json
+!tools/build.mjs
+static/fonts
+static/mp
+static/ort
+static/stickers
+src/icons.gen.js

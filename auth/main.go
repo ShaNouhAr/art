@@ -1,4 +1,4 @@
-// art-auth : connexion Google et liste des e-mails autorisés pour Art.
+// art-auth : compte administrateur local, connexion Google facultative et liste des e-mails autorisés pour Art.
 // nginx interroge /auth/verif avant de servir chaque fichier.
 package main
 
@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -32,23 +33,39 @@ const (
 type entree struct {
 	ID     string    `json:"id"`
 	Email  string    `json:"email"`
+	Admin  bool      `json:"admin,omitempty"`
 	Ajoute time.Time `json:"ajoute"`
 }
 
 type session struct {
-	Email string `json:"e"`
-	ID    string `json:"i"` // identifiant de l'entrée : retirer puis remettre un e-mail annule les anciennes sessions
+	Email string `json:"e,omitempty"`
+	Local bool   `json:"l,omitempty"` // compte administrateur local
+	ID    string `json:"i"`           // change quand l'entrée ou le mot de passe est refait : les anciennes sessions tombent
 	Fin   int64  `json:"x"`
 }
 
+type config struct {
+	Base   string `json:"base,omitempty"` // adresse publique, https://art.example.com
+	ID     string `json:"google_id,omitempty"`
+	Secret string `json:"google_secret,omitempty"`
+	Local  local  `json:"local"`
+}
+
+type compte struct {
+	Email string
+	Local bool
+	Admin bool
+}
+
 type service struct {
-	base                       *url.URL
-	id, secret, admin          string
-	urlAuth, urlJeton, fichier string
-	cle                        []byte
-	mu                         sync.RWMutex
-	liste                      []entree
-	http                       *http.Client
+	urlAuth, urlJeton string
+	dossier           string
+	cle               []byte
+	mu                sync.RWMutex
+	cfg               config
+	liste             []entree
+	frein             frein
+	http              *http.Client
 }
 
 var b64 = base64.RawURLEncoding
@@ -106,27 +123,41 @@ func ecrire(f string, b []byte) error {
 
 func (s *service) enregistrer(l []entree) error {
 	b, _ := json.MarshalIndent(l, "", "  ")
-	if err := ecrire(s.fichier, b); err != nil {
+	if err := ecrire(filepath.Join(s.dossier, "liste.json"), b); err != nil {
 		return err
 	}
 	s.liste = l
 	return nil
 }
 
-// acces renvoie l'identifiant d'entrée de l'e-mail, ou "" s'il n'est pas autorisé.
-func (s *service) acces(email string) string {
-	n := norme(email)
-	if n == norme(s.admin) {
-		return "admin"
+func (s *service) enregistrerConfig(c config) error {
+	b, _ := json.MarshalIndent(c, "", "  ")
+	if err := ecrire(filepath.Join(s.dossier, "config.json"), b); err != nil {
+		return err
 	}
+	s.cfg = c
+	return nil
+}
+
+func (s *service) config() config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg
+}
+
+func (c config) google() bool { return c.Base != "" && c.ID != "" && c.Secret != "" }
+
+// acces renvoie l'entrée de l'e-mail dans la liste.
+func (s *service) acces(email string) (entree, bool) {
+	n := norme(email)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, e := range s.liste {
 		if norme(e.Email) == n {
-			return e.ID
+			return e, true
 		}
 	}
-	return ""
+	return entree{}, false
 }
 
 func (s *service) sceau(p string) string {
@@ -135,28 +166,42 @@ func (s *service) sceau(p string) string {
 	return b64.EncodeToString(m.Sum(nil))
 }
 
-func (s *service) qui(r *http.Request) (string, bool) {
+func (s *service) qui(r *http.Request) (compte, bool) {
 	c, err := r.Cookie(cSession)
 	if err != nil {
-		return "", false
+		return compte{}, false
 	}
 	p, sig, ok := strings.Cut(c.Value, ".")
 	if !ok || !hmac.Equal([]byte(sig), []byte(s.sceau(p))) {
-		return "", false
+		return compte{}, false
 	}
 	var x session
 	b, err := b64.DecodeString(p)
-	if err != nil || json.Unmarshal(b, &x) != nil || time.Now().Unix() > x.Fin {
-		return "", false
+	if err != nil || json.Unmarshal(b, &x) != nil || x.ID == "" || time.Now().Unix() > x.Fin {
+		return compte{}, false
 	}
-	id := s.acces(x.Email)
-	return x.Email, id != "" && id == x.ID
+	if x.Local {
+		l := s.config().Local
+		return compte{Local: true, Admin: true}, x.ID == l.ID && !l.Coupe
+	}
+	e, ok := s.acces(x.Email)
+	return compte{Email: e.Email, Admin: e.Admin}, ok && e.ID == x.ID
 }
 
-func (s *service) estAdmin(e string) bool { return norme(e) == norme(s.admin) }
+func (s *service) ouvrir(w http.ResponseWriter, r *http.Request, x session) {
+	x.Fin = time.Now().Add(duree).Unix()
+	b, _ := json.Marshal(x)
+	v := b64.EncodeToString(b)
+	cookie(w, r, cSession, v+"."+s.sceau(v), "/", duree)
+}
 
-func cookie(w http.ResponseWriter, n, v, chemin string, d time.Duration) {
-	c := &http.Cookie{Name: n, Value: v, Path: chemin, MaxAge: int(d.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
+// https dit si le navigateur est en HTTPS : c'est le proxy placé devant qui le sait.
+func enHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func cookie(w http.ResponseWriter, r *http.Request, n, v, chemin string, d time.Duration) {
+	c := &http.Cookie{Name: n, Value: v, Path: chemin, MaxAge: int(d.Seconds()), HttpOnly: true, Secure: enHTTPS(r), SameSite: http.SameSiteLaxMode}
 	if d <= 0 {
 		c.MaxAge = -1
 	}
@@ -173,17 +218,22 @@ func erreur(w http.ResponseWriter, code int, m string) {
 	repondre(w, code, map[string]string{"erreur": m})
 }
 
-func (s *service) retour() string { return s.base.String() + "/auth/retour" }
+func (c config) retour() string { return c.Base + "/auth/retour" }
 
 func (s *service) versGoogle(w http.ResponseWriter, r *http.Request) {
-	if r.Host != s.base.Host { // les cookies doivent être posés sur le domaine où Google renvoie
-		http.Redirect(w, r, s.base.String()+"/auth/google", http.StatusSeeOther)
+	g := s.config()
+	if !g.google() {
+		s.versEntree(w, r, "echec")
+		return
+	}
+	if u, err := url.Parse(g.Base); err != nil || r.Host != u.Host { // les cookies doivent être posés sur le domaine où Google renvoie
+		http.Redirect(w, r, g.Base+"/auth/google", http.StatusSeeOther)
 		return
 	}
 	etat, nonce, verif := alea(), alea(), alea()
-	cookie(w, cEtat, etat+"."+nonce+"."+verif, "/auth", 10*time.Minute)
+	cookie(w, r, cEtat, etat+"."+nonce+"."+verif, "/auth", 10*time.Minute)
 	h := sha256.Sum256([]byte(verif))
-	q := url.Values{"client_id": {s.id}, "redirect_uri": {s.retour()}, "response_type": {"code"}, "scope": {"openid email"}, "state": {etat}, "nonce": {nonce},
+	q := url.Values{"client_id": {g.ID}, "redirect_uri": {g.retour()}, "response_type": {"code"}, "scope": {"openid email"}, "state": {etat}, "nonce": {nonce},
 		"code_challenge": {b64.EncodeToString(h[:])}, "code_challenge_method": {"S256"}, "prompt": {"select_account"}}
 	http.Redirect(w, r, s.urlAuth+"?"+q.Encode(), http.StatusSeeOther)
 }
@@ -195,7 +245,7 @@ func (s *service) versEntree(w http.ResponseWriter, r *http.Request, f string) {
 func (s *service) auRetour(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	c, err := r.Cookie(cEtat)
-	cookie(w, cEtat, "", "/auth", 0)
+	cookie(w, r, cEtat, "", "/auth", 0)
 	if q.Get("error") != "" {
 		s.versEntree(w, r, "annule")
 		return
@@ -214,22 +264,21 @@ func (s *service) auRetour(w http.ResponseWriter, r *http.Request) {
 		s.versEntree(w, r, "echec")
 		return
 	}
-	id := s.acces(email)
-	if id == "" {
+	e, ok := s.acces(email)
+	if !ok {
 		s.versEntree(w, r, "refus="+url.QueryEscape(email))
 		return
 	}
-	b, _ := json.Marshal(session{email, id, time.Now().Add(duree).Unix()})
-	v := b64.EncodeToString(b)
-	cookie(w, cSession, v+"."+s.sceau(v), "/", duree)
+	s.ouvrir(w, r, session{Email: e.Email, ID: e.ID})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // echanger troque le code contre l'identité. Le jeton vient directement de Google en TLS :
 // OpenID Connect (3.1.3.7) dispense alors d'en vérifier la signature.
 func (s *service) echanger(r *http.Request, code, nonce, verif string) (string, error) {
-	req, err := http.NewRequestWithContext(r.Context(), "POST", s.urlJeton, strings.NewReader(url.Values{"code": {code}, "client_id": {s.id}, "client_secret": {s.secret},
-		"redirect_uri": {s.retour()}, "grant_type": {"authorization_code"}, "code_verifier": {verif}}.Encode()))
+	g := s.config()
+	req, err := http.NewRequestWithContext(r.Context(), "POST", s.urlJeton, strings.NewReader(url.Values{"code": {code}, "client_id": {g.ID}, "client_secret": {g.Secret},
+		"redirect_uri": {g.retour()}, "grant_type": {"authorization_code"}, "code_verifier": {verif}}.Encode()))
 	if err != nil {
 		return "", err
 	}
@@ -265,7 +314,7 @@ func (s *service) echanger(r *http.Request, code, nonce, verif string) (string, 
 	switch {
 	case i.Iss != "https://accounts.google.com" && i.Iss != "accounts.google.com":
 		return "", errors.New("émetteur inattendu")
-	case i.Aud != s.id, i.Nonce != nonce, time.Now().Unix() > i.Exp+60:
+	case i.Aud != g.ID, i.Nonce != nonce, time.Now().Unix() > i.Exp+60:
 		return "", errors.New("jeton refusé")
 	case i.Email == "" || !i.Verifie:
 		return "", errors.New("e-mail non vérifié")
@@ -273,90 +322,15 @@ func (s *service) echanger(r *http.Request, code, nonce, verif string) (string, 
 	return strings.ToLower(i.Email), nil
 }
 
-func (s *service) memeSite(r *http.Request) bool { return r.Header.Get("Origin") == s.base.String() }
-
-func (s *service) gestion(w http.ResponseWriter, r *http.Request) {
-	e, ok := s.qui(r)
-	if !ok {
-		erreur(w, 401, "Connexion nécessaire.")
-		return
-	}
-	if !s.estAdmin(e) {
-		erreur(w, 403, "Réservé à l’administrateur.")
-		return
-	}
-	if r.Method != "GET" {
-		if !s.memeSite(r) {
-			erreur(w, 403, "Requête refusée.")
-			return
-		}
-		var d struct{ Email string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&d) != nil {
-			erreur(w, 400, "Requête illisible.")
-			return
-		}
-		m, bon := valide(d.Email)
-		if !bon {
-			erreur(w, 400, "Cette adresse e-mail n’est pas valide.")
-			return
-		}
-		if s.estAdmin(m) {
-			erreur(w, 409, "L’administrateur a toujours accès.")
-			return
-		}
-		s.mu.Lock()
-		l, n, vu := make([]entree, 0, len(s.liste)+1), norme(m), false
-		for _, x := range s.liste {
-			if norme(x.Email) == n {
-				vu = true
-				if r.Method == "DELETE" {
-					continue
-				}
-			}
-			l = append(l, x)
-		}
-		var code int
-		var msg string
-		switch {
-		case r.Method == "DELETE" && !vu:
-			code, msg = 404, "Cette adresse n’est plus dans la liste."
-		case r.Method == "POST" && vu:
-			code, msg = 409, "Cette adresse a déjà accès."
-		case r.Method == "POST" && len(l) >= maxListe:
-			code, msg = 409, "La liste est pleine."
-		default:
-			if r.Method == "POST" {
-				l = append(l, entree{alea()[:12], m, time.Now().UTC().Truncate(time.Second)})
-			}
-			if err := s.enregistrer(l); err != nil {
-				log.Print("liste : ", err)
-				code, msg = 500, "La liste n’a pas pu être enregistrée."
-			}
-		}
-		s.mu.Unlock()
-		if code != 0 {
-			erreur(w, code, msg)
-			return
-		}
-	}
-	type ligne struct {
-		Email  string     `json:"email"`
-		Admin  bool       `json:"admin,omitempty"`
-		Ajoute *time.Time `json:"ajoute,omitempty"`
-	}
-	out := []ligne{{Email: s.admin, Admin: true}}
-	s.mu.RLock()
-	for _, x := range s.liste {
-		out = append(out, ligne{Email: x.Email, Ajoute: &x.Ajoute})
-	}
-	s.mu.RUnlock()
-	repondre(w, 200, out)
-}
-
 func (s *service) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /auth/google", s.versGoogle)
 	m.HandleFunc("GET /auth/retour", s.auRetour)
+	m.HandleFunc("GET /auth/etat", func(w http.ResponseWriter, r *http.Request) {
+		c := s.config()
+		repondre(w, 200, map[string]bool{"google": c.google(), "local": !c.Local.Coupe})
+	})
+	m.HandleFunc("POST /auth/local", s.entreeLocale)
 	m.HandleFunc("GET /auth/verif", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.qui(r); !ok {
 			w.WriteHeader(401)
@@ -365,77 +339,97 @@ func (s *service) routes() http.Handler {
 		w.WriteHeader(204)
 	})
 	m.HandleFunc("GET /auth/moi", func(w http.ResponseWriter, r *http.Request) {
-		e, ok := s.qui(r)
+		c, ok := s.qui(r)
 		if !ok {
 			erreur(w, 401, "Connexion nécessaire.")
 			return
 		}
-		repondre(w, 200, map[string]any{"email": e, "admin": s.estAdmin(e)})
+		repondre(w, 200, map[string]any{"email": c.Email, "local": c.Local, "admin": c.Admin})
 	})
 	m.HandleFunc("POST /auth/sortie", func(w http.ResponseWriter, r *http.Request) {
-		if !s.memeSite(r) {
-			erreur(w, 403, "Requête refusée.")
-			return
-		}
-		cookie(w, cSession, "", "/", 0)
+		cookie(w, r, cSession, "", "/", 0)
 		w.WriteHeader(204)
 	})
-	for _, v := range []string{"GET", "POST", "DELETE"} {
-		m.HandleFunc(v+" /auth/liste", s.gestion)
-	}
+	m.HandleFunc("GET /auth/liste", s.admin(s.voirListe))
+	m.HandleFunc("POST /auth/liste", s.admin(s.changerListe))
+	m.HandleFunc("PATCH /auth/liste", s.admin(s.changerListe))
+	m.HandleFunc("DELETE /auth/liste", s.admin(s.changerListe))
+	m.HandleFunc("GET /auth/reglages", s.admin(s.voirReglages))
+	m.HandleFunc("PUT /auth/reglages", s.admin(s.changerReglages))
+	m.HandleFunc("DELETE /auth/reglages", s.admin(s.couperGoogle))
+	m.HandleFunc("PUT /auth/compte-local", s.admin(s.changerLocal))
+	m.HandleFunc("PUT /auth/mdp", s.admin(s.changerMdp))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if r.Method != "GET" && r.Method != "HEAD" && !memeSite(r) {
+			erreur(w, 403, "Requête refusée.")
+			return
+		}
 		m.ServeHTTP(w, r)
 	})
 }
 
-func nouveau(dossier string) (*service, error) {
-	b, err := url.Parse(strings.TrimRight(env("BASE", ""), "/"))
-	if err != nil || b.Host == "" {
-		return nil, errors.New("BASE manquante")
+func lireJSON(f string, v any) error {
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return err
 	}
-	s := &service{base: b, id: env("GOOGLE_CLIENT_ID", ""), secret: env("GOOGLE_CLIENT_SECRET", ""), fichier: filepath.Join(dossier, "liste.json"),
-		urlAuth: env("URL_AUTH", "https://accounts.google.com/o/oauth2/v2/auth"), urlJeton: env("URL_JETON", "https://oauth2.googleapis.com/token"),
+	return json.Unmarshal(b, v)
+}
+
+// nouveau charge les données. Le mot de passe renvoyé n'est rempli que s'il vient d'être créé.
+func nouveau(dossier string) (*service, string, error) {
+	s := &service{dossier: dossier, urlAuth: env("URL_AUTH", "https://accounts.google.com/o/oauth2/v2/auth"), urlJeton: env("URL_JETON", "https://oauth2.googleapis.com/token"),
 		http: &http.Client{Timeout: 10 * time.Second}}
-	var ok bool
-	if s.admin, ok = valide(env("ADMIN", "")); !ok || s.id == "" || s.secret == "" {
-		return nil, errors.New("ADMIN, GOOGLE_CLIENT_ID ou GOOGLE_CLIENT_SECRET manquant")
-	}
 	fc := filepath.Join(dossier, "cle")
+	var err error
 	if s.cle, err = os.ReadFile(fc); errors.Is(err, os.ErrNotExist) {
 		s.cle = []byte(alea())
 		err = ecrire(fc, s.cle)
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(s.cle) < 32 {
-		return nil, errors.New("clé trop courte")
+		return nil, "", errors.New("clé trop courte")
 	}
-	d, err := os.ReadFile(s.fichier)
-	if errors.Is(err, os.ErrNotExist) { // premier démarrage : comptes de départ
-		var l []entree
-		for _, e := range strings.Fields(env("DEPART", "")) {
-			if m, ok := valide(e); ok && !s.estAdmin(m) {
-				l = append(l, entree{alea()[:12], m, time.Now().UTC().Truncate(time.Second)})
-			}
-		}
-		return s, s.enregistrer(l)
+	if err = lireJSON(filepath.Join(dossier, "liste.json"), &s.liste); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, "", fmt.Errorf("liste.json : %w", err)
 	}
-	if err != nil {
-		return nil, err
+	if err = lireJSON(filepath.Join(dossier, "config.json"), &s.cfg); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, "", fmt.Errorf("config.json : %w", err)
 	}
-	return s, json.Unmarshal(d, &s.liste)
+	if s.cfg.Local.ID != "" {
+		return s, "", nil
+	}
+	mdp, err := s.refaireMdp()
+	return s, mdp, err
 }
 
 func main() {
-	s, err := nouveau(env("DONNEES", "/donnees"))
+	s, mdp, err := nouveau(env("DONNEES", "/donnees"))
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Print("art-auth prêt, ", len(s.liste)+1, " comptes autorisés")
+	if len(os.Args) > 1 {
+		if os.Args[1] != "nouveau-mdp" {
+			log.Fatal("commande inconnue ; il existe : nouveau-mdp")
+		}
+		if mdp == "" {
+			if mdp, err = s.refaireMdp(); err != nil {
+				log.Fatal(err)
+			}
+		}
+		fmt.Println("Nouveau mot de passe administrateur :", mdp)
+		fmt.Println("Redémarre art-auth pour l'appliquer.")
+		return
+	}
+	if mdp != "" {
+		log.Print("Compte administrateur créé. Mot de passe : ", mdp)
+	}
+	log.Print("art-auth prêt, ", len(s.liste), " comptes Google autorisés, connexion Google ", map[bool]string{true: "active", false: "à régler dans le panel"}[s.cfg.google()])
 	srv := &http.Server{Addr: env("ECOUTE", ":8080"), Handler: s.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	log.Fatal(srv.ListenAndServe())
 }

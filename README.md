@@ -11,7 +11,7 @@
 - Collage, 12 modèles, texte, 1591 stickers, formes, cadres, dessin
 - Calques, masques, modes de fusion, recadrage et perspective
 - Export JPEG, PNG ou WebP
-- Connexion Google réservée à une liste d'e-mails, gérée dans un panel admin
+- Compte administrateur local, et connexion Google facultative réservée à une liste d'e-mails, le tout réglé dans un panel
 
 ## Lancer en local
 
@@ -25,29 +25,56 @@ node tools/serve.mjs dev 4173
 
 Puis ouvrir http://127.0.0.1:4173. Il n'y a pas de connexion dans ce mode.
 
-## Mettre en ligne
+## Installer sur ton serveur
 
-Il faut Node.js, Docker, un domaine et un proxy HTTPS devant le port 3033.
-
-1. Sur [Google Auth Platform](https://console.cloud.google.com/auth/clients), créer un client « Application Web » avec l'URI de redirection `https://<domaine>/auth/retour`.
-2. Copier les trois exemples, puis y mettre l'ID et le secret Google, l'e-mail de l'administrateur et le domaine (`BASE`) :
+Il faut Docker avec Compose.
 
 ```sh
-cp google.env.example google.env
-cp comptes.env.example comptes.env
+git clone https://github.com/ShaNouhAr/art.git && cd art
 cp compose.example.yaml compose.yaml
+docker compose up -d --build
+docker compose logs art-auth
 ```
 
-3. Préparer le dossier des comptes, compiler et démarrer :
+Au premier démarrage, un compte administrateur local est créé et son mot de passe aléatoire s'affiche dans ces journaux. Ouvre http://localhost:3033, entre ce mot de passe, puis change-le dans Administration > Compte local.
+
+Mot de passe perdu, ou compte local désactivé par erreur :
 
 ```sh
-mkdir -p auth/donnees && sudo chown 10001:10001 auth/donnees
-(cd tools && npm ci)
-./publier.sh
-docker compose up -d --build
+docker compose exec art-auth /art-auth nouveau-mdp
+docker compose restart art-auth
 ```
 
-L'administrateur ajoute ou retire ensuite les comptes avec le bouton « Comptes autorisés » de l'accueil.
+### Utiliser ton domaine
+
+Dans ces exemples, remplace `art.example.com` par ton domaine.
+
+1. Chez ton fournisseur DNS, crée un enregistrement `A` (et `AAAA` en IPv6) de `art.example.com` vers l'adresse IP publique de ton serveur.
+2. Ouvre les ports 80 et 443 vers le serveur.
+3. Place un proxy HTTPS devant le port 3033. Avec [Caddy](https://caddyserver.com), installé sur la même machine, le `Caddyfile` suffit et le certificat est automatique :
+
+```
+art.example.com {
+	reverse_proxy 127.0.0.1:3033 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+```
+
+Un autre proxy (nginx, Traefik, Nginx Proxy Manager) convient s'il transmet `Host`, `X-Forwarded-Proto` et `X-Real-IP`. S'il tourne sur une autre machine, change `127.0.0.1` dans `ports` de `compose.yaml`.
+
+Le HTTPS est nécessaire pour installer l'application et l'utiliser hors ligne.
+
+### Activer la connexion Google (facultatif)
+
+Tout se règle dans l'application, connecté en administrateur : Administration > Google. Le panel donne les étapes et l'URI de redirection à copier.
+
+1. Dans [Google Auth Platform](https://console.cloud.google.com/auth/clients), crée un client « Application Web » avec l'URI `https://art.example.com/auth/retour`.
+2. Dans Branding, indique la page d'accueil `https://art.example.com/`, la page de confidentialité `https://art.example.com/confidentialite` et le domaine autorisé `example.com`.
+3. Dans Audience, publie l'application.
+4. Colle l'ID et le secret du client dans le panel.
+5. Dans Administration > Comptes, ajoute les e-mails autorisés. Le bouton « Admin » donne accès au panel.
+6. Pour n'accepter que Google, connecte-toi avec un compte Google administrateur, puis désactive le compte local dans Administration > Compte local.
 
 ## Organisation
 

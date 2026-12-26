@@ -1,10 +1,9 @@
 services:
   art:
-    image: nginx:alpine
+    build: .
     restart: unless-stopped
     depends_on: [art-auth]
-    ports: ["127.0.0.1:3033:80"]
-    volumes: ["./dist:/usr/share/nginx/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:3033:80"] # le proxy HTTPS se place devant
     environment: { NGINX_WORKER_PROCESSES: "2" }
     mem_limit: 64m
     read_only: true
@@ -15,10 +14,11 @@ services:
   art-auth:
     build: ./auth
     restart: unless-stopped
-    env_file: [google.env, comptes.env]
-    environment: { BASE: "https://art.example.com", GOMEMLIMIT: 20MiB }
-    volumes: ["./auth/donnees:/donnees"]
+    environment: { GOMEMLIMIT: 20MiB }
+    volumes: ["comptes:/donnees"]
     mem_limit: 32m
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+volumes:
+  comptes:
