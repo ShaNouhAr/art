@@ -4,10 +4,16 @@
 
 ![Art sur ordinateur](static/icons/ecran-large.png)
 
+[Suivi des fonctionnalités manquantes ou partielles par rapport à Picsart](PICSART.md)
+
 ## Ce que ça fait
 
 - Réglages, 30 filtres et 50 effets (WebGL2)
 - Détourage, effacement d'objets, agrandissement jusqu'à ×4, retouche portrait, couleur des cheveux
+- Sélection au pinceau ou par forme, effets localisés, découpe libre et création de calques à partir d’une zone
+- Mouvement, dispersion, coulures, textures, reflets, bulles de BD, bordures et pinceaux décoratifs
+- Correction manuelle des boutons, atténuation des cernes et des rides, couleur des yeux
+- Replay avec six recettes intégrées et enregistrement de recettes personnelles sur l’appareil
 - Collage, 12 modèles, texte, 1591 stickers, formes, cadres, dessin, QR codes
 - Animation des photos, textes et stickers, exportée en GIF ou en vidéo MP4
 - Anonymisation : visages repérés automatiquement, puis floutés, pixelisés ou cachés
@@ -17,6 +23,23 @@
 - Calques, masques, modes de fusion, recadrage et perspective
 - Export JPEG, PNG ou WebP
 - Compte administrateur local, et connexion Google facultative réservée à une liste d'e-mails, le tout réglé dans un panel
+
+## Android
+
+Depuis un navigateur Android, le lien **Installer APK** télécharge Art. L’installation demande une confirmation du système. L’APK ouvre le site dans un navigateur compatible avec les Trusted Web Activities. Le premier accès nécessite une connexion et un compte autorisé. Les projets sont enregistrés dans le profil du navigateur utilisé. Voir [la compilation Android](android/README.md).
+
+## Nouveaux outils
+
+- **Vidéo** ouvre un clip local. Règle le début et la fin, le format centré, le miroir, la vitesse, le son, les couleurs et le titre. Les fichiers SRT ou VTT importés sont incrustés dans la vidéo. L’export en temps réel produit un MP4 ou un WebM selon le navigateur. Garde la page visible jusqu’à la fin. Les montages vidéo ne sont pas sauvegardés comme projets. **Extraire la photo** ouvre l’image affichée dans l’éditeur.
+- **Outils → Étendre IA** prolonge les bords sur un calque séparé avec MI-GAN. Fonctionne surtout sur les textures et paysages. Prévisualise avant de valider.
+- **Outils → Séparer** détache le sujet principal et reconstitue le fond sur une photo sans masque. Les zones cachées sont estimées, en particulier derrière les grands sujets.
+- **Exporter → Poids maximal** cherche la meilleure qualité JPEG ou WebP sous la limite en Ko, en conservant les dimensions choisies.
+
+## Réutiliser une retouche
+
+Ouvre **Replay** sur une photo retouchée et choisis **Garder**. Donne un nom à la recette. Sur une autre photo, ouvre **Replay**, choisis la recette et touche les étapes à désactiver avant de valider avec **Appliquer**.
+
+Une recette conserve notamment les réglages, filtres, effets et calques ajoutés. Les corrections appliquées directement aux pixels de la photo principale, comme la retouche du visage, ne sont pas transférées. Un masque de découpe sur cette photo déclenche un nouveau détourage automatique.
 
 ## Lancer en local
 

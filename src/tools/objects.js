@@ -104,7 +104,7 @@ def({ id: 'format', label: 'Format', icon: 'ph:resize', open() {
     const set = r => {
       const d = D(), snap = base, R = r || w0 / h0; let w, H; if (d.collage || !r) { const m = Math.max(w0, h0); w = R >= 1 ? m : m * R; H = R >= 1 ? m / R : m; if (!r) { w = w0; H = h0; } } else { w = Math.max(w0, h0 * R); H = w / R; if (H < h0) { H = h0; w = H * R; } }
       const lim = Math.min(1, 5000 / Math.max(w, H)); d.w = Math.round(w * lim); d.h = Math.round(H * lim); d.layers = clone(snap); const dx = (d.w - w0) / 2, dy = (d.h - h0) / 2;
-      if (d.collage) emit('relayout'); for (const l of d.layers) if (!l.slot) { l.x += dx; l.y += dy; if (l.base && r) l.base = false; } else if (!d.collage) { l.x = l.x / w0 * d.w; l.y = l.y / h0 * d.h; l.w = l.w / w0 * d.w; l.h = l.h / h0 * d.h; }
+      if (d.collage) emit('relayout'); for (const l of d.layers) if (l.tex) Object.assign(l, { x: d.w / 2, y: d.h / 2, w: d.w, h: d.h }); else if (!l.slot) { l.x += dx; l.y += dy; if (l.base && r) l.base = false; } else if (!d.collage) { l.x = l.x / w0 * d.w; l.y = l.y / h0 * d.h; l.w = l.w / w0 * d.w; l.h = l.h / h0 * d.h; }
       if (d.bg.type === 'none' && r && !d.collage) { const im = d.layers.find(l => l.bmp); if (im) d.bg = { type: 'image', bmp: im.bmp, blur: 18 }; } ed.view.auto = true; fit(); refresh();
     }, base = clone(D().layers);
     const rs = [['Original', 0], ['1:1', 1], ['4:5', .8], ['9:16', 9 / 16], ['16:9', 16 / 9], ['3:4', .75], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 1.5], ['3:1', 3], ['A4', 210 / 297]].map(([n, r]) => { const b = round(n, formatThumb(r || w0 / h0, 1), () => { rs.forEach(q => q.classList.toggle('on', q === b)); set(r); }, { on: !r }); return b; });

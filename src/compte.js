@@ -62,6 +62,7 @@ function panel(moi) {
 
 /** Ajoute les boutons de compte avant `ref`. Sans réseau, rien ne s'affiche et l'application continue. */
 export async function initCompte(ref) {
+  if (!navigator.onLine) { window.addEventListener('online', () => initCompte(ref), { once: true }); return; }
   let moi; try { moi = await api('GET', 'moi'); } catch { return; } if (!moi?.email && !moi?.local) return;
   if (moi.admin) ref.before(btn('Administration', 'ph:gear-six', () => panel(moi), 'ibtn'));
   ref.before(btn('Ton compte', 'ph:user-circle', () => { const d = dialog('Ton compte', h('p', {}, 'Connecté avec ', h('b', {}, moi.local ? 'le compte administrateur local' : moi.email), '.'), [pill('Se déconnecter', async () => { d.close(); try { await api('POST', 'sortie'); await quitter(); } catch (x) { toast(x.message); } }, { cls: 'big', icon: 'ph:sign-out' })]); }, 'ibtn'));

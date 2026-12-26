@@ -1,5 +1,5 @@
 // Portrait et cheveux : repères du visage calculés sur l'appareil.
-import { def, startTool, refresh } from '../editor.js';
+import { def, startTool, refresh, openTool } from '../editor.js';
 import { ed, bmp, addBitmap, mkCanvas, proxy, clamp } from '../state.js';
 import { h, round, rail, dial, colors, toast, pill, reveal } from '../ui.js';
 import { run, copy, HEAD } from '../gl.js';
@@ -12,15 +12,19 @@ const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 36
 const LIPO = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185], LIPI = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191];
 const EYEL = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246], EYER = [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398];
 const BROWL = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46], BROWR = [300, 293, 334, 296, 336, 285, 295, 282, 283, 276], CHEEK = [[50, 205], [280, 425]];
-const FS = HEAD + `uniform sampler2D m1,m2; uniform float sk,tone,eye,teeth,lip,blush,brow,liner; uniform vec3 lc,bc;
+const CERNES = [[25, 110, 24, 23, 22, 26, 112, 233, 232, 231, 230, 229, 228, 31], [255, 339, 254, 253, 252, 256, 341, 453, 452, 451, 450, 449, 448, 261]], RIDES = [[54, 103, 67, 109, 10, 338, 297, 332, 284, 300, 293, 334, 296, 336, 9, 107, 66, 105, 63, 70], [129, 203, 206, 216, 212, 57, 186, 92, 165, 98], [358, 423, 426, 436, 432, 287, 410, 322, 391, 327]], IRIS = [[468, 469, 471], [473, 474, 476]];
+const FS = HEAD + `uniform sampler2D m1,m2,m3; uniform float dark,wr,iris; uniform vec3 ic; uniform float sk,tone,eye,teeth,lip,blush,brow,liner; uniform vec3 lc,bc;
 vec3 sl(vec3 b,vec3 s){ return mix(b-(1.-2.*s)*b*(1.-b),b+(2.*s-1.)*(sqrt(b)-b),step(.5,s)); }
-void main(){ vec4 s=T(v); vec4 A=texture(m1,v),B=texture(m2,v); vec3 c=s.rgb;
+void main(){ vec4 s=T(v); vec4 A=texture(m1,v),B=texture(m2,v),C=texture(m3,v); vec3 c=s.rgb;
+ float lisse=max(wr*C.g,dark*C.r*.7); if(lisse>.004){ vec3 q=vec3(0.),hb=vec3(0.); float W=0.; for(int i=0;i<72;i++){ float R=sqrt(float(i)/72.),t=float(i)*2.39996; vec3 k=T(v+vec2(cos(t),sin(t))*R*17.*U/r).rgb; vec3 d=k-c; float w=exp(-dot(d,d)*26.); q+=k*w; W+=w; if(i<9) hb+=T(v+vec2(cos(t),sin(t))*R*5.*U/r).rgb/9.; } q/=W; q=mix(q,max(q,c),.35); c=mix(c,q+(c-hb)*.22,lisse*.92); }
+ if(dark*C.r>.004){ float l0=lum(c); c=mix(c,(c+(1.-l0)*vec3(.17,.135,.105))*vec3(1.02,1.,.965),dark*C.r); }
  if(sk*A.r>.004){ vec3 q=vec3(0.); float W=0.; for(int i=0;i<56;i++){ float R=sqrt(float(i)/56.),t=float(i)*2.39996; vec3 k=T(v+vec2(cos(t),sin(t))*R*11.*U/r).rgb; vec3 d=k-c; float w=exp(-dot(d,d)*90.); q+=k*w; W+=w; } q/=W; float f=(h1(v*r)-.5)*.012; c=mix(c,q+f,sk*.88*A.r); }
  float g=lum(c); c=mix(c,mix(c,vec3(1.,.93,.88),.0)+(.10*tone)*A.r*(1.-g)*vec3(1.05,1.,.97),step(.001,abs(tone)));
  c=mix(c,sl(c,bc),blush*B.b*.75);
  g=lum(c); vec3 L=lc*(.42+g*1.15); c=mix(c,mix(sl(c,lc),L,.55),lip*A.g*.9);
  c=mix(c,vec3(lum(c))*vec3(1.,.995,.97)*1.16+.05,teeth*A.b*.85);
  vec3 e=(c-.5)*1.35+.56; e=mix(vec3(lum(e)),e,1.25); c=mix(c,clamp(e,0.,1.),eye*B.r);
+ if(iris*C.b>.004){ float l=lum(s.rgb); vec3 k=ic*(.22+l*1.75); k=mix(k,vec3(1.),smoothstep(.72,.95,l)); c=mix(c,k,iris*C.b*B.r*smoothstep(.05,.17,l)*.9); }
  c=mix(c,c*c*.75,brow*B.g*.8);
  o=vec4(clamp(c,0.,1.)*s.a,s.a); }`;
 function masks(F, w, H) {
@@ -30,7 +34,9 @@ function masks(F, w, H) {
   const lips = layer(P => { P(LIPO, .016); P(LIPI, .01, 'destination-out'); }), teeth = layer(P => P(LIPI, .012)), eyes = layer(P => { P(EYEL, .012); P(EYER, .012); }), brows = layer(P => { P(BROWL, .02); P(BROWR, .02); });
   const blush = layer((P, p, s, x) => CHEEK.forEach(([a, b]) => { const q = p(a), z = p(b), cx = (q[0] + z[0]) / 2, cy = (q[1] + z[1]) / 2, g = x.createRadialGradient(cx, cy, 0, cx, cy, s * .2); g.addColorStop(0, 'rgba(0,0,0,.8)'); g.addColorStop(1, 'transparent'); x.fillStyle = g; x.fillRect(cx - s, cy - s, s * 2, s * 2); }));
   const pack = (a, b, c) => { const o = mkCanvas(W, h2), im = new ImageData(W, h2); for (let i = 0; i < W * h2; i++) { im.data[i * 4] = a[i * 4 + 3]; im.data[i * 4 + 1] = b[i * 4 + 3]; im.data[i * 4 + 2] = c[i * 4 + 3]; im.data[i * 4 + 3] = 255; } o.getContext('2d').putImageData(im, 0, 0); return o; };
-  return { m1: pack(skin, lips, teeth), m2: pack(eyes, brows, blush) };
+  const cernes = layer(P => CERNES.forEach(c => P(c, .03))), rides = layer((P, p, s, x) => { RIDES.forEach(c => P(c, .05)); for (const i of [35, 265]) { const q = p(i), g = x.createRadialGradient(q[0], q[1], 0, q[0], q[1], s * .1); g.addColorStop(0, '#000'); g.addColorStop(1, 'transparent'); x.fillStyle = g; x.fillRect(q[0] - s, q[1] - s, s * 2, s * 2); } P(BROWL, .02, 'destination-out'); P(BROWR, .02, 'destination-out'); P(LIPO, .02, 'destination-out'); P(EYEL, .02, 'destination-out'); P(EYER, .02, 'destination-out'); });
+  const iris = layer((P, p, s, x) => IRIS.forEach(([c, a, b]) => { const q = p(c), u = p(a), z = p(b), r = Math.hypot(u[0] - z[0], u[1] - z[1]) / 2 * 1.04, g = x.createRadialGradient(q[0], q[1], r * .75, q[0], q[1], r * 1.08); g.addColorStop(0, '#000'); g.addColorStop(1, 'transparent'); x.fillStyle = g; x.fillRect(q[0] - r * 2, q[1] - r * 2, r * 4, r * 4); }));
+  return { m1: pack(skin, lips, teeth), m2: pack(eyes, brows, blush), m3: pack(cernes, rides, iris) };
 }
 /** Champ de déplacement : yeux, nez, mâchoire, sourire. */
 function shapeField(F, st, A) {
@@ -49,24 +55,25 @@ function shapeField(F, st, A) {
   }
   return { f, gw, gh };
 }
-const CTL = [['sk', 'Peau lisse', 'ph:drop', 0], ['tone', 'Teint', 'ph:sun', 1], ['eye', 'Éclat des yeux', 'ph:eye', 0], ['teeth', 'Dents', 'ph:tooth', 0], ['lip', 'Rouge à lèvres', 'ph:smiley', 0], ['blush', 'Blush', 'ph:circle-half', 0], ['brow', 'Sourcils', 'ph:wave-sine', 0], ['eyes', 'Taille des yeux', 'ph:arrows-out-simple', 1], ['slim', 'Mâchoire', 'ph:user', 1], ['nose', 'Nez', 'ph:triangle', 1], ['lipsz', 'Volume des lèvres', 'ph:arrows-out-line-vertical', 1], ['smile', 'Sourire', 'ph:smiley-wink', 1]];
+const CTL = [['sk', 'Peau lisse', 'ph:drop', 0], ['dark', 'Cernes', 'ph:moon', 0], ['wr', 'Rides', 'ph:waves', 0], ['tone', 'Teint', 'ph:sun', 1], ['eye', 'Éclat des yeux', 'ph:eye', 0], ['iris', 'Couleur des yeux', 'ph:eyedropper', 0], ['teeth', 'Dents', 'ph:tooth', 0], ['lip', 'Rouge à lèvres', 'ph:smiley', 0], ['blush', 'Blush', 'ph:circle-half', 0], ['brow', 'Sourcils', 'ph:wave-sine', 0], ['eyes', 'Taille des yeux', 'ph:arrows-out-simple', 1], ['slim', 'Mâchoire', 'ph:user', 1], ['nose', 'Nez', 'ph:triangle', 1], ['lipsz', 'Volume des lèvres', 'ph:arrows-out-line-vertical', 1], ['smile', 'Sourire', 'ph:smiley-wink', 1]];
+const IRISC = ['#3f7fd0', '#6fb3c9', '#4f8f4a', '#8a9a3e', '#8a5a2b', '#c98a2e', '#7d8894', '#7a4fc0'];
 const LIPS = ['#c4122f', '#8e1230', '#e0476b', '#ff6f61', '#b5535a', '#7a2f3a', '#d98a8a', '#3a1420'];
-def({ id: 'portrait', label: 'Portrait', icon: 'ph:smiley', needs: 'image', async open(l0) {
+def({ id: 'portrait', label: 'Retouche', icon: 'ph:smiley', needs: 'image', async open(l0) {
   const src = bmp(l0.bmp); let F; try { F = await ai.faces(src); } catch (e) { console.error(e); return toast('Le module visage n’a pas pu démarrer : ' + e.message); }
-  if (!F.length) return toast('Aucun visage trouvé sur cette photo.');
-  const small = proxy(l0.bmp), st = Object.fromEntries(CTL.map(c => [c[0], 0])), A = src.width / src.height; st.lc = LIPS[0]; st.bc = '#e8707a'; let M = masks(F, small.width, small.height), out = null, cmpOn = false;
+  if (!F.length) { toast('Aucun visage trouvé : tu peux retoucher à la main.'); return openTool('heal'); }
+  const small = proxy(l0.bmp), st = Object.fromEntries(CTL.map(c => [c[0], 0])), A = src.width / src.height; st.lc = LIPS[0]; st.bc = '#e8707a'; st.ic = IRISC[0]; let M = masks(F, small.width, small.height), out = null, cmpOn = false;
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
-  const go = (im, m) => { const u = { ...m, lc: rgb(st.lc), bc: rgb(st.bc) }; CTL.forEach(([k]) => u[k] = st[k]); let c = copy(run(im, [{ key: 'face', fs: FS, u }])); if (st.eyes || st.slim || st.nose || st.smile || st.lipsz) { const g = shapeField(F, st, A); c = copy(meshWarp(c, g.f, g.gw, g.gh)); } return c; };
+  const go = (im, m) => { const u = { ...m, lc: rgb(st.lc), bc: rgb(st.bc), ic: rgb(st.ic) }; CTL.forEach(([k]) => u[k] = st[k]); let c = copy(run(im, [{ key: 'face', fs: FS, u }])); if (st.eyes || st.slim || st.nose || st.smile || st.lipsz) { const g = shapeField(F, st, A); c = copy(meshWarp(c, g.f, g.gw, g.gh)); } return c; };
   let raf; const upd = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { out = go(small, M); render(); }); };
   // L'aperçu remplace l'image du calque le temps de l'outil.
   const L = () => ed.doc.layers.find(x => x.id === l0.id);
-  startTool({ title: F.length > 1 ? `Portrait · ${F.length} visages` : 'Portrait', onCompare: v => { cmpOn = v; }, stage: { paint(x) { if (!out || cmpOn) return; const m = bmpM(L()); x.save(); x.transform(m.a, m.b, m.c, m.d, m.e, m.f); x.drawImage(out, 0, 0, src.width, src.height); x.restore(); } },
+  startTool({ title: F.length > 1 ? `Retouche · ${F.length} visages` : 'Retouche', onCompare: v => { cmpOn = v; }, stage: { paint(x) { if (!out || cmpOn) return; const m = bmpM(L()); x.save(); x.transform(m.a, m.b, m.c, m.d, m.e, m.f); x.drawImage(out, 0, 0, src.width, src.height); x.restore(); } },
     body(el) {
       let cur = CTL[0]; const extra = h('.pzone'), d = dial({ label: cur[1], min: 0, max: 100, value: 0, oninput: v => { st[cur[0]] = v / 100; b.find(q => q[0] === cur)[1].classList.toggle('set', !!v); upd(); } });
       const b = CTL.map(c => [c, round(c[1], c[2], () => pick(c))]);
-      const pick = c => { cur = c; d.set(st[c[0]] * 100, { min: c[3] ? -100 : 0, max: 100, def: 0 }); d.querySelector('.dname').textContent = c[1]; b.forEach(([q, e]) => { e.classList.toggle('on', q === c); if (q === c) reveal(e); }); extra.replaceChildren(...(c[0] === 'lip' ? [colors(st.lc, v => { st.lc = v; if (!st.lip) { st.lip = .6; d.set(60); } upd(); }, { auto: LIPS })] : c[0] === 'blush' ? [colors(st.bc, v => { st.bc = v; if (!st.blush) { st.blush = .5; d.set(50); } upd(); }, { auto: ['#e8707a', '#f08a6a', '#c95b7b'] })] : [])); };
+      const pick = c => { cur = c; d.set(st[c[0]] * 100, { min: c[3] ? -100 : 0, max: 100, def: 0 }); d.querySelector('.dname').textContent = c[1]; b.forEach(([q, e]) => { e.classList.toggle('on', q === c); if (q === c) reveal(e); }); extra.replaceChildren(...(c[0] === 'lip' ? [colors(st.lc, v => { st.lc = v; if (!st.lip) { st.lip = .6; d.set(60); } upd(); }, { auto: LIPS })] : c[0] === 'iris' ? [colors(st.ic, v => { st.ic = v; if (!st.iris) { st.iris = .75; d.set(75); } upd(); }, { auto: IRISC })] : c[0] === 'blush' ? [colors(st.bc, v => { st.bc = v; if (!st.blush) { st.blush = .5; d.set(50); } upd(); }, { auto: ['#e8707a', '#f08a6a', '#c95b7b'] })] : [])); };
       const au = round('Auto', 'ph:magic-wand', () => { Object.assign(st, { sk: .45, tone: .25, eye: .35, teeth: .35 }); b.forEach(([c, e]) => e.classList.toggle('set', !!st[c[0]])); d.set(st[cur[0]] * 100); upd(); });
-      el.append(d, extra, rail([au, ...b.map(q => q[1])], 'opts')); pick(CTL[0]);
+      el.append(d, extra, rail([au, round('Boutons', 'ph:bandaids', () => openTool('heal')), ...b.map(q => q[1]), round('Cheveux', 'ph:hair-dryer', () => openTool('hair'))], 'opts')); pick(CTL[0]);
     }, apply() { if (!CTL.some(([k]) => st[k])) return; const l = L(), c = go(src, src === small ? M : masks(F, src.width, src.height)); c._opaque = src._opaque; l.bmp = addBitmap(c, src._opaque); if (l.mask && (st.eyes || st.slim || st.nose || st.smile || st.lipsz)) { const g = shapeField(F, st, A); l.mask = addBitmap(copy(meshWarp(bmp(l.mask), g.f, g.gw, g.gh))); } } });
 } });
 

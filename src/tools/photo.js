@@ -1,5 +1,5 @@
 // Réglages, filtres et effets : tout reste modifiable, l'image d'origine n'est jamais touchée.
-import { def, startTool, refresh } from '../editor.js';
+import { def, startTool, refresh, openTool } from '../editor.js';
 import { ed, clone, proxy, resized, bmp, changed, target } from '../state.js';
 import { h, icon, round, rail, reveal, dial, pill, seg, btn, colors } from '../ui.js';
 import { ADJ0, run, copy, lutPass, fxPasses, adjPasses, curveLut } from '../gl.js';
@@ -30,10 +30,10 @@ export function auto(l) {
   if (!n) return {}; L.sort((a, b) => a - b); const q = p => L[Math.floor(p * (n - 1))], lo = q(.01), hi = q(.99), mid = q(.5), cl = (v, m) => Math.round(Math.max(-m, Math.min(m, v)) * 100) / 100;
   return { ex: cl((.46 - mid) * .55, .3), co: cl((.86 - (hi - lo)) * .7, .3), sh: cl((.2 - q(.2)) * .9, .3), hi: cl((.88 - hi) * .8, .25), wh: cl((.96 - hi) * .6, .3), bl: cl((.03 - lo) * 1.6, .3), te: cl((b - r) / n / 255 * .45, .2), ti: cl((g - (r + b) / 2) / n / 255 * .5, .12), vi: cl((.42 - sat / n) * .6, .3), shp: .12 };
 }
-def({ id: 'adjust', label: 'Réglages', icon: 'ph:sliders-horizontal', needs: 'image', dot: () => !!target()?.adj, open(l0) {
-  const L = live(l0), get = () => L().adj || (L().adj = {}); let cur = ADJ[0], tab = 'base';
+def({ id: 'adjust', label: 'Réglages', icon: 'ph:sliders-horizontal', needs: 'image', dot: () => !!target()?.adj, open(l0, arg) {
+  const L = live(l0), get = () => L().adj || (L().adj = {}); let cur = ADJ[0], tab = arg || 'base';
   startTool({ title: 'Réglages', done: () => { const l = L(); l && tidy(l); }, apply: () => tidy(L()), body(el) {
-    const zone = h('.pzone'); el.append(seg([{ id: 'base', label: 'Base' }, { id: 'curve', label: 'Courbes' }, { id: 'hsl', label: 'Par couleur' }], tab, t => { tab = t; paint(); }), zone);
+    const zone = h('.pzone'); el.append(zone, seg([{ id: 'base', label: 'Base' }, { id: 'curve', label: 'Courbes' }, { id: 'hsl', label: 'Par couleur' }], tab, t => { tab = t; paint(); }));
     const paint = () => { zone.replaceChildren(); ({ base, curve, hsl })[tab](zone); };
     function base(z) {
       const d = dial({ label: cur.n, min: cur.min, max: 100, value: (get()[cur.k] || 0) * 100, oninput: v => { get()[cur.k] = v / 100; setMoving(true); mark(); refresh(); }, onchange: () => setMoving(false) }), items = [];
@@ -77,23 +77,35 @@ export const card = (n, cv, fn) => { const b = h('button.card', { type: 'button'
 /** Dessine les vignettes par petits lots pour ne pas bloquer l'écran. */
 export function lazy(jobs) { let i = 0, dead = false; const step = () => { if (dead) return; const t = performance.now(); while (i < jobs.length && performance.now() - t < 14) jobs[i++](); if (i < jobs.length) setTimeout(step, 8); }; setTimeout(step, 30); return () => dead = true; }
 
-def({ id: 'looks', label: 'Filtres', icon: 'ph:circles-three', needs: 'image', dot: () => !!target()?.lut, open(l0) {
-  const L = live(l0); let cat = 0, stop;
+def({ id: 'looks', label: 'Filtres', icon: 'ph:circles-three', needs: 'image', dot: () => !!target()?.lut, open(l0, arg) {
+  const L = live(l0); let cat = 1, stop;
   startTool({ title: 'Filtres', done: () => stop?.(), body(el) {
     const src = thumbSrc(l0), box = h('.pzone'), d = dial({ label: 'Intensité', min: 0, max: 100, def: 100, value: (L().lut?.a ?? 1) * 100, unit: ' %', oninput: v => { if (L().lut) { L().lut.a = v / 100; setMoving(true); refresh(); } }, onchange: () => setMoving(false) });
     const paint = () => {
       stop?.(); const jobs = [], cards = [], set = id => { L().lut = id ? { id, a: 1 } : null; d.set(100); d.classList.toggle('off', !id); mark(); refresh(); };
       const mark = () => cards.forEach(([id, c]) => { const on = (L().lut?.id || null) === id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
       const add = (id, n, f) => { const c = document.createElement('canvas'); c.width = c.height = 132; const x = c.getContext('2d'); x.drawImage(src, 0, 0); if (f) jobs.push(() => { x.clearRect(0, 0, 132, 132); x.drawImage(run(src, [lutPass(id, f, 1)]), 0, 0); }); const k = card(n, c, () => { set(id); reveal(k); }); cards.push([id, k]); };
-      add(null, 'Original'); LOOKS.filter(f => !cat || f.cat === cat).forEach(f => add(f.id, f.n, f.f));
+      add(null, 'Original'); LOOKS.filter(f => cat < 2 || f.cat === cat - 1).forEach(f => add(f.id, f.n, f.f));
       const r = rail(cards.map(c => c[1]), 'cards'); box.replaceChildren(r); mark(); stop = lazy(jobs); requestAnimationFrame(() => { const c = cards.find(c => c[0] === (L().lut?.id || null)); c && c[0] && reveal(c[1]); });
     };
-    el.append(d, box, cats(LOOKCAT, cat, i => { cat = i; paint(); })); d.classList.toggle('off', !L().lut); paint();
+    if (arg) { L().lut = { id: arg, a: 1 }; refresh(); }
+    el.append(d, box, cats(['Effets', ...LOOKCAT], cat, i => { if (!i) return openTool('fx'); cat = i; paint(); })); d.classList.toggle('off', !L().lut); paint();
   } });
 } });
 export function cats(list, val, fn) { const bs = list.map((n, i) => h('button.cat', { type: 'button', 'aria-pressed': String(i === val), onclick: () => { const old = bs.find(b => b.getAttribute('aria-pressed') === 'true'); bs.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); reveal(bs[i]); glide(old, bs[i]); fn(i); } }, n)); return rail(bs, 'cats'); }
 
-def({ id: 'fx', label: 'Effets', icon: 'ph:magic-wand', needs: 'image', dot: () => !!target()?.efx?.length, open(l0) {
+/** Curseur et couleurs d'un effet e = {id, p}, ajoutés à ctl. */
+export function fxCtl(ctl, e, maj) {
+      const f = FX.find(f => f.id === e.id), ps = [...(f.p || []), { k: 'amt', n: 'Dosage', min: 0, max: 1, d: 1 }]; let p = ps[0];
+      const opt = p => { const r = p.max - p.min; return { min: p.min, max: p.max, def: p.d, step: r <= 3 ? .01 : r <= 12 && p.n !== 'Niveaux' && p.n !== 'Branches' && p.n !== 'Tirage' ? .1 : 1 }; };
+      const fmt = v => { const r = p.max - p.min; return r <= 3 && p.min >= 0 ? Math.round((v - p.min) / r * 100) + ' %' : p.n.includes('Angle') || p.n.includes('einte') || p.n === 'Rotation' ? Math.round(v) + '°' : p.k === 'b' && f.id === 'mirror' ? ['Gauche', 'Droite', 'Haut', 'Bas'][Math.round(v)] : String(r <= 12 ? Math.round(v * 10) / 10 : Math.round(v)).replace('.', ','); };
+      const d = dial({ label: p.n, ...opt(p), value: e.p[p.k] ?? p.d, fmt, oninput: v => { e.p[p.k] = v; setMoving(true); maj(); }, onchange: () => setMoving(false) });
+      ctl.append(d); const tabs = h('.ptabs', {}, ps.map(q => { const b = h('button.cat', { type: 'button', 'aria-pressed': String(q === p), onclick: () => { p = q; d.set(e.p[p.k] ?? p.d, opt(p)); d.querySelector('.dname').textContent = p.n; [...tabs.children].forEach(c => c.setAttribute?.('aria-pressed', String(c === b))); } }, q.n); return b; }));
+      (f.c || []).forEach(c => tabs.append(h('label.cat.col', {}, h('i', { style: { background: e.p[c.k] || c.d } }), c.n, h('input', { type: 'color', value: e.p[c.k] || c.d, oninput: ev => { e.p[c.k] = ev.target.value; ev.target.parentNode.querySelector('i').style.background = ev.target.value; maj(); } })))); ctl.append(tabs);
+}
+def({ id: 'curves', label: 'Courbes', icon: 'ph:chart-line-up', open: () => openTool('adjust', 'curve') });
+def({ id: 'tilt', label: 'Miniature', icon: 'ph:cube-focus', open: () => openTool('fx', 'tilt') });
+def({ id: 'fx', label: 'Effets', icon: 'ph:magic-wand', needs: 'image', dot: () => !!target()?.efx?.length, open(l0, arg) {
   const L = live(l0), list = () => L().efx || (L().efx = []); let cat = 0, stop, cur = null;
   startTool({ title: 'Effets', done: () => stop?.(), apply: () => { if (!L().efx?.length) L().efx = null; }, body(el) {
     const src = thumbSrc(l0), box = h('.pzone'), ctl = h('.ctl'), applied = h('.applied');
@@ -101,12 +113,7 @@ def({ id: 'fx', label: 'Effets', icon: 'ph:magic-wand', needs: 'image', dot: () 
       ctl.replaceChildren(); applied.replaceChildren(); const e = list()[cur];
       if (list().length) applied.append(...list().map((x, i) => h('span.chip', { class: i === cur ? 'on' : '' }, h('button', { type: 'button', onclick: () => { cur = i; controls(); } }, FX.find(f => f.id === x.id).n), h('button', { type: 'button', 'aria-label': 'Retirer', onclick: () => { list().splice(i, 1); cur = list().length ? Math.min(cur, list().length - 1) : null; controls(); refresh(); mark(); } }, icon('ph:x')))), list().length < 4 && h('button.chip.add', { type: 'button', title: 'Cumuler un autre effet', onclick: () => { cur = null; controls(); mark(); } }, icon('ph:plus'), 'Cumuler'));
       if (!e) { ctl.append(h('p.hint', {}, list().length ? 'Choisis un effet à ajouter par-dessus.' : 'Choisis un effet.')); return; }
-      const f = FX.find(f => f.id === e.id), ps = [...(f.p || []), { k: 'amt', n: 'Dosage', min: 0, max: 1, d: 1 }]; let p = ps[0];
-      const opt = p => { const r = p.max - p.min; return { min: p.min, max: p.max, def: p.d, step: r <= 3 ? .01 : r <= 12 && p.n !== 'Niveaux' && p.n !== 'Branches' && p.n !== 'Tirage' ? .1 : 1 }; };
-      const fmt = v => { const r = p.max - p.min; return r <= 3 && p.min >= 0 ? Math.round((v - p.min) / r * 100) + ' %' : p.n.includes('Angle') || p.n.includes('einte') || p.n === 'Rotation' ? Math.round(v) + '°' : p.k === 'b' && f.id === 'mirror' ? ['Gauche', 'Droite', 'Haut', 'Bas'][Math.round(v)] : String(r <= 12 ? Math.round(v * 10) / 10 : Math.round(v)).replace('.', ','); };
-      const d = dial({ label: p.n, ...opt(p), value: e.p[p.k] ?? p.d, fmt, oninput: v => { e.p[p.k] = v; setMoving(true); refresh(); }, onchange: () => setMoving(false) });
-      ctl.append(d); const tabs = h('.ptabs', {}, ps.map(q => { const b = h('button.cat', { type: 'button', 'aria-pressed': String(q === p), onclick: () => { p = q; d.set(e.p[p.k] ?? p.d, opt(p)); d.querySelector('.dname').textContent = p.n; [...tabs.children].forEach(c => c.setAttribute?.('aria-pressed', String(c === b))); } }, q.n); return b; }));
-      (f.c || []).forEach(c => tabs.append(h('label.cat.col', {}, h('i', { style: { background: e.p[c.k] || c.d } }), c.n, h('input', { type: 'color', value: e.p[c.k] || c.d, oninput: ev => { e.p[c.k] = ev.target.value; ev.target.parentNode.querySelector('i').style.background = ev.target.value; refresh(); } })))); ctl.append(tabs);
+      fxCtl(ctl, e, refresh);
     }
     let cards = []; const mark = () => cards.forEach(([id, c]) => { const on = list()[cur]?.id === id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
     const paint = () => {
@@ -117,6 +124,7 @@ def({ id: 'fx', label: 'Effets', icon: 'ph:magic-wand', needs: 'image', dot: () 
     };
     const big = document.createElement('canvas'); big.width = big.height = 264; big.getContext('2d').drawImage(src, 0, 0, 264, 264);
     if (list().length) { cur = list().length - 1; cat = FX.find(f => f.id === list()[cur].id).cat; }
-    el.append(applied, ctl, box, cats(FXCAT, cat, i => { cat = i; paint(); })); controls(); paint();
+    if (arg && FX.some(f => f.id === arg)) { list().push({ id: arg, p: {} }); cur = list().length - 1; cat = FX.find(f => f.id === arg).cat; refresh(); }
+    el.append(applied, ctl, box, cats(['Filtres', ...FXCAT], cat + 1, i => { if (!i) return openTool('looks'); cat = i - 1; paint(); })); controls(); paint(); if (arg) requestAnimationFrame(() => reveal(cards.find(c => c[0] === arg)?.[1]));
   } });
 } });

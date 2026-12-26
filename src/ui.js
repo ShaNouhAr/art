@@ -34,42 +34,31 @@ export function seg(opts, val, fn) {
   paint(val); r.set = paint; return r;
 }
 
-const SPAN = 560;
-/** Molette graduée : on fait glisser la règle sous le repère. */
+/** Curseur : nom à gauche, trait au milieu, valeur à droite. */
 export function dial({ label, min = -100, max = 100, step = 1, value = 0, def = 0, unit = '', fmt, oninput, onchange }) {
-  let v = value, start = null, vel = 0;
-  const val = h('output.dval'), name = h('span.dname', {}, label || ''), c = h('canvas.dcv'), x = c.getContext('2d');
-  const el = h('.dial', { tabIndex: 0, role: 'slider', 'aria-label': label || 'Valeur', 'aria-valuemin': min, 'aria-valuemax': max }, h('.dtop', {}, name, val), c);
+  let v = value, start = null;
+  const val = h('output.dval'), name = h('span.dname', {}, label || ''), fill = h('i.dfill'), knob = h('i.dknob'), zero = h('i.dzero'), c = h('.dcv', {}, h('.dtrk', {}, zero, fill, knob));
+  const el = h('.dial', { tabIndex: 0, role: 'slider', 'aria-label': label || 'Valeur' }, name, c, val);
   const show = n => fmt ? fmt(n) : (min < 0 && n > 0 ? '+' : '') + (step < 1 ? n.toFixed(step < .1 ? 2 : 1).replace('.', ',') : Math.round(n)) + unit;
-  const span = () => Math.min(SPAN, Math.max(300, c.clientWidth * 1.6));
   function paint() {
-    const w = c.clientWidth, hh = c.clientHeight, d = Math.min(devicePixelRatio || 1, 3); if (!w) return;
-    if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = Math.round(hh * d); }
-    const s = getComputedStyle(el), ink = s.getPropertyValue('--ink'), mute = s.getPropertyValue('--tick'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, hh);
-    const S = span(), N = 60, f = (v - min) / (max - min), z = (def - min) / (max - min);
-    for (let i = 0; i <= N; i++) {
-      const px = w / 2 + (i / N - f) * S; if (px < 0 || px > w) continue; const edge = Math.min(1, Math.min(px, w - px) / 70), big = i % 10 === 0;
-      const between = def > min ? (i / N - z) * (i / N - f) <= 1e-6 : i / N <= f;
-      x.globalAlpha = edge; x.fillStyle = between ? ink : mute; x.fillRect(px - .75, hh - 12 - (big ? 18 : 10), 1.5, big ? 18 : 10);
-    }
-    x.globalAlpha = 1; x.fillStyle = ink; const m = w / 2; x.beginPath(); x.moveTo(m, hh - 8); x.lineTo(m - 5, hh); x.lineTo(m + 5, hh); x.fill(); x.fillRect(m - 1, hh - 36, 2, 24);
-    val.textContent = show(v); el.setAttribute('aria-valuenow', v); el.setAttribute('aria-valuetext', show(v)); val.classList.toggle('zero', Math.abs(v - def) < step / 2);
+    const f = clamp((v - min) / (max - min || 1), 0, 1), z = def > min && def < max && min < 0 ? (def - min) / (max - min) : 0;
+    knob.style.left = f * 100 + '%'; fill.style.left = Math.min(f, z) * 100 + '%'; fill.style.width = Math.abs(f - z) * 100 + '%'; zero.hidden = !z; zero.style.left = z * 100 + '%';
+    val.textContent = show(v); el.setAttribute('aria-valuemin', min); el.setAttribute('aria-valuemax', max); el.setAttribute('aria-valuenow', v); el.setAttribute('aria-valuetext', show(v)); val.classList.toggle('zero', Math.abs(v - def) < step / 2);
   }
   const set = (n, quiet) => {
     n = clamp(Math.round(n / step) * step, min, max); if (Math.abs(n) < 1e-9) n = 0; if (n === v) return; const crossed = (v - def) * (n - def) <= 0 && n === def; v = n; paint();
     if (!quiet) { if (crossed) navigator.vibrate?.(8); oninput?.(v); }
   };
-  el.addEventListener('pointerdown', e => { if (e.button) return; el.setPointerCapture(e.pointerId); start = { x: e.clientX, v, moved: false }; el.classList.add('drag'); });
-  el.addEventListener('pointermove', e => {
-    if (!start) return; const dx = e.clientX - start.x; if (Math.abs(dx) > 3) start.moved = true;
-    let n = start.v - dx / span() * (max - min); if (def > min && def < max && Math.abs(n - def) < (max - min) * .012) n = def; set(n);
-  });
-  const end = e => { if (!start) return; const s = start; start = null; el.classList.remove('drag'); if (!s.moved && e.type === 'pointerup') { const r = c.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2); if (e.clientY >= r.top && Math.abs(dx) > 8) set(s.v + dx / span() * (max - min)); } if (s.v !== v) onchange?.(v); };
-  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  const at = e => { const r = c.firstChild.getBoundingClientRect(); let n = min + (e.clientX - r.left) / r.width * (max - min); if (def > min && def < max && Math.abs(n - def) < (max - min) * .015) n = def; return n; };
+  // Prendre le bouton ne le fait pas sauter ; toucher le trait l'amène sous le doigt.
+  c.addEventListener('pointerdown', e => { if (e.button) return; const k = knob.getBoundingClientRect(), d = e.clientX - (k.left + k.width / 2); c.setPointerCapture(e.pointerId); start = { v, x: e.clientX, y: e.clientY, off: Math.abs(d) < 24 ? d : 0, moved: false, touch: e.pointerType !== 'mouse' }; el.classList.add('drag'); if (!start.touch && !start.off) set(at(e)); });
+  c.addEventListener('pointermove', e => { if (!start) return; if (!start.moved && Math.abs(e.clientX - start.x) < 4) return; start.moved = true; set(at({ clientX: e.clientX - start.off })); });
+  const end = e => { if (!start) return; const s = start; start = null; el.classList.remove('drag'); if (!s.moved && e.type === 'pointerup' && !s.off) set(at(e)); if (s.v !== v) onchange?.(v); };
+  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
   el.addEventListener('dblclick', () => { const o = v; set(def); if (o !== v) onchange?.(v); });
-  el.addEventListener('wheel', e => { e.preventDefault(); set(v + Math.sign(e.deltaX || e.deltaY) * Math.max(step, (max - min) / 100)); onchange?.(v); }, { passive: false });
+  el.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || document.activeElement === el) { e.preventDefault(); set(v - Math.sign(e.deltaY || -e.deltaX) * Math.max(step, (max - min) / 100)); onchange?.(v); } }, { passive: false });
   el.addEventListener('keydown', e => { const b = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key]; if (b) { e.preventDefault(); e.stopPropagation(); set(v + b * Math.max(step, (max - min) / 200)); onchange?.(v); } if (e.key === 'Home') { e.preventDefault(); set(def); onchange?.(v); } });
-  new ResizeObserver(paint).observe(c);
+  paint();
   el.set = (n, o) => { if (o) { ({ min = min, max = max, def = def, step = step } = o); } v = n; paint(); };
   el.get = () => v; return el;
 }
@@ -88,7 +77,7 @@ export function colors(val, fn, o = {}) {
   const paint = () => {
     r.replaceChildren(); const add = (v, st, lb, kid) => r.append(h('button.sw', { type: 'button', style: st, 'aria-label': lb, title: lb, 'aria-pressed': String(same(v, val)), onclick: () => { val = v; fn(v); mark(); } }, kid));
     if (o.none) add(null, {}, 'Aucune', icon('ph:prohibit'));
-    const inp = h('input', { type: 'color', value: typeof val === 'string' ? val : '#2b5bff', 'aria-label': 'Couleur personnalisée', oninput: e => { val = e.target.value; fn(val); mark(); }, onchange: e => { const a = [e.target.value, ...recent().filter(c => c !== e.target.value)].slice(0, 6); localStorage.recentColors = JSON.stringify(a); } });
+    const inp = h('input', { type: 'color', value: typeof val === 'string' ? val : '#e30b5c', 'aria-label': 'Couleur personnalisée', oninput: e => { val = e.target.value; fn(val); mark(); }, onchange: e => { const a = [e.target.value, ...recent().filter(c => c !== e.target.value)].slice(0, 6); localStorage.recentColors = JSON.stringify(a); } });
     r.append(h('label.sw.custom', { title: 'Couleur personnalisée' }, icon('ph:eyedropper'), inp));
     const mine = palettes(); mine.forEach(c => add(c, { background: c }, 'Ma palette ' + c)); if (mine.length) r.append(h('i.vsep', { 'aria-hidden': 'true' }));
     if (o.auto) o.auto.forEach(c => add(c, { background: c }, 'Couleur de la photo ' + c));

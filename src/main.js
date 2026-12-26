@@ -2,7 +2,7 @@
 import { ed, listProjects, openProject, deleteProject, renameProject, duplicateProject, fileToCanvas, docFromCanvas, loadDoc, newDoc, saveNow, addBitmap, bitmaps, toBlob, emit, layer, commit, clamp, on } from './state.js';
 import { h, icon, btn, pill, rail, toast, menu, dialog, pickFiles, dial, seg, busy } from './ui.js';
 import { initEditor, openTool, endTool, toolOpen } from './editor.js';
-import './tools/crop.js'; import './tools/photo.js'; import './tools/brush.js'; import './tools/face.js'; import { copieStyle } from './tools/plus.js';
+import './tools/crop.js'; import './tools/photo.js'; import './tools/brush.js'; import './tools/face.js'; import { copieStyle } from './tools/plus.js'; import './tools/zone.js'; import './tools/decor.js'; import './tools/replay.js'; import './tools/expand.js';
 import { addPhotos, setPhoto, FORMATS, formatThumb } from './tools/objects.js';
 import { newCollage, miniLayout, layoutsFor } from './collage.js';
 import { TEMPLATES, buildTemplate } from './templates.js';
@@ -11,12 +11,14 @@ import { fit, placeDoc } from './stage.js';
 import { anime, envol, calme } from './mouv.js';
 import { anime as aDuMouvement } from './anim.js';
 import { exportMouv } from './exportmouv.js';
+import { video } from './video.js';
 import { lot } from './lot.js';
 import { propre, poids, telecharge, partage, densite } from './fichier.js';
 import { initCompte } from './compte.js';
+import { FX } from './effects.js'; import { LOOKS } from './looks.js'; import { run, copy, fxPasses, lutPass } from './gl.js';
 
 const homeEl = document.getElementById('home'), edEl = document.getElementById('editor');
-const show = v => { const e = v === 'editor'; homeEl.hidden = e; edEl.hidden = !e; document.body.dataset.view = v; if (!e) window.scrollTo(0, 0); };
+const show = v => { const e = v === 'editor'; homeEl.hidden = e; edEl.hidden = !e; document.body.dataset.view = document.documentElement.dataset.view = v; document.querySelectorAll('meta[name=theme-color]').forEach(m => { m._c ??= m.content; m.content = e ? '#000000' : m._c; }); if (!e) window.scrollTo(0, 0); };
 /** Ouvre l'éditeur ; depuis : l'élément touché, dont l'image s'agrandit jusqu'à sa place. */
 function enter(depuis) {
   const a = depuis?.isConnected && depuis.getBoundingClientRect(); show('editor'); if (location.hash !== '#edition') history.pushState(null, '', '#edition'); const b = placeDoc(); requestAnimationFrame(() => fit()); if (calme() || !b) return;
@@ -28,7 +30,7 @@ function enter(depuis) {
 async function goHome(pop) { if (toolOpen()) { await endTool(true); if (toolOpen()) return; } let img, a; if (ed.doc) { if (!calme()) { a = placeDoc(); img = renderDoc(ed.doc, Math.min(1, 700 / Math.max(ed.doc.w, ed.doc.h)), { full: 'proxy' }); } const p = saveNow(); await p; } ed.doc = null; ed.hist = []; ed.hi = -1; ed.sel = null; bitmaps.clear(); dropCaches(); show('home'); if (!pop && location.hash) history.replaceState(null, '', location.pathname); await paintHome(); if (img) retour(img, a); }
 /** Au retour, le projet rejoint sa vignette. */
 async function retour(img, a) {
-  anime(homeEl, [{ opacity: 0 }, { opacity: 1 }], 200); const v = recentBox.querySelector('img'); if (!v) return; await v.decode().catch(() => {}); const b = v.getBoundingClientRect(); if (!b.width || b.top > innerHeight - 30) return; v.style.opacity = 0; const f = await envol(img, a, b, 260); v.style.opacity = ''; f?.();
+  anime(homeEl, [{ opacity: 0 }, { opacity: 1 }], 200); const v = [...recentBox.querySelectorAll('img')].find(i => i.offsetWidth); if (!v) return; await v.decode().catch(() => {}); const b = v.getBoundingClientRect(); if (!b.width || b.top > innerHeight - 30) return; v.style.opacity = 0; const f = await envol(img, a, b, 260); v.style.opacity = ''; f?.();
 }
 addEventListener('popstate', () => { if (!edEl.hidden && location.hash !== '#edition') goHome(true); });
 addEventListener('pagehide', () => ed.doc && saveNow()); document.addEventListener('visibilitychange', () => document.hidden && ed.doc && ed.dirty && saveNow());
@@ -44,23 +46,48 @@ const start = (tool, arg) => async e => { const b = e?.currentTarget; openPhoto(
 /* ---------- accueil ---------- */
 const samples = []; const sample = async i => samples[i] ||= fetch(`/samples/${i}.jpg`).then(r => r.blob()).then(b => fileToCanvas(b, 640));
 const act = (n, sub, ic, fn) => h('button.act', { type: 'button', onclick: fn }, icon(ic), h('span', {}, h('b', {}, n), h('small', {}, sub)));
-let urls = [];
-const recentBox = h('.projects'), recentSec = h('section', { hidden: true }, h('h2', {}, 'Tes projets'), recentBox);
+let urls = [], tab = 'accueil';
+const recentBox = h('.projects'), noneBox = h('p.empty', { hidden: true }, 'Aucun projet pour l’instant. Ils s’enregistrent ici tout seuls, sur cet appareil.');
+const more = (label, t) => h('button.more', { type: 'button', onclick: () => go(t) }, label);
+const recentSec = h('section', { 'data-t': 'accueil projets', hidden: true }, h('.sh', {}, h('h2', {}, 'Tes projets'), more('Tout voir', 'projets')), recentBox, noneBox);
+const android = (navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent)) && !matchMedia('(display-mode: standalone)').matches && !document.referrer.startsWith('android-app://fr.shanouhar.art') && new URLSearchParams(location.search).get('source') !== 'apk';
+const apk = h('a.pill.solid.apk', { href: '/Art.apk', download: 'Art.apk', hidden: !android }, icon('ph:download-simple'), 'Installer APK');
 let installEvt; const instB = h('button.pill', { type: 'button', hidden: true, onclick: async () => { installEvt?.prompt(); await installEvt?.userChoice; instB.hidden = true; } }, icon('ph:download-simple'), 'Installer');
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; instB.hidden = false; }); addEventListener('appinstalled', () => instB.hidden = true);
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; instB.hidden = android || /Android/i.test(navigator.userAgent); }); addEventListener('appinstalled', () => instB.hidden = true);
 const infoB = btn('À propos', 'ph:info', about, 'ibtn');
+const collage = async e => { const b = e?.currentTarget, f = await pickFiles(true); if (!f.length) return; busy.show('Préparation du collage…'); try { await newCollage(f); enter(b); } finally { busy.hide(); } };
+/** Change de rubrique : les mêmes blocs s'affichent en rangée à l'accueil et en grille dans leur rubrique. */
+function go(t) {
+  tab = t; homeEl.dataset.tab = t; homeEl.querySelectorAll('.nav [data-go]').forEach(b => b.setAttribute('aria-current', b.dataset.go === t ? 'page' : 'false'));
+  homeEl.querySelectorAll('main>section').forEach(s => { s.hidden = !s.dataset.t.split(' ').includes(t) || s === recentSec && t === 'accueil' && !recentBox.children.length; });
+  noneBox.hidden = !(t === 'projets' && !recentBox.children.length); scrollTo(0, 0); anime(homeEl.querySelector('main'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 180);
+}
+const formats = () => FORMATS.map(([n, w, H]) => h('button.fmtb', { type: 'button', onclick: e => { const b = e.currentTarget; b.closest('dialog')?.close(); loadDoc(newDoc(w, H, { name: n })); enter(b.querySelector('.fmt')); } }, h('span.fw', {}, formatThumb(w, H)), h('b', {}, n), h('small', {}, `${w} × ${H}`)));
+function creer() {
+  const f = fn => e => { d.close(); fn(e); }, d = dialog('Créer', [h('.acts.cr', {}, act('Photo', 'Retoucher une image', 'ph:image', f(() => start()())), act('Collage', '2 à 9 photos', 'ph:squares-four', f(() => collage())), act('Par lot', 'Plusieurs photos', 'ph:images', f(() => lot())), act('Vidéo', 'Monter un clip', 'ph:video-camera', f(() => video(openPhoto))), act('Dessin', 'Sur une page blanche', 'ph:pencil-simple', f(() => { loadDoc(newDoc(1080, 1350, { name: 'Dessin' })); enter(); openTool('draw'); }))), h('h3', {}, 'Toile vierge'), rail(formats(), 'fmts')]); d.classList.add('cr');
+}
+const VEDETTES = ['disp', 'comic', 'neon', 'glitch', 'water', 'sketch', 'half', 'prism'];
 function buildHome() {
-  const tpl = rail([], 'tpls'), blank = rail(FORMATS.map(([n, w, H]) => h('button.fmtb', { type: 'button', onclick: e => { loadDoc(newDoc(w, H, { name: n })); enter(e.currentTarget.querySelector('.fmt')); } }, h('span.fw', {}, formatThumb(w, H)), h('b', {}, n), h('small', {}, `${w} × ${H}`))), 'fmts');
+  const tpl = h('.tpls'), fxg = h('.fxg'), lkg = h('.fxg'), blank = rail(formats(), 'fmts');
+  const nav = (t, n, ic) => h('button', { type: 'button', 'data-go': t, 'aria-current': t === tab ? 'page' : 'false', onclick: () => go(t) }, icon(ic), h('span', {}, n));
+  homeEl.dataset.tab = tab;
   homeEl.append(
-    h('header.htop', {}, h('span.logo', { html: LOGO }), h('span.word', {}, 'Art'), h('.grow'), instB, infoB),
+    h('header.htop', {}, h('span.logo', { html: LOGO }), h('span.word', {}, 'Art'), h('.grow'), apk, instB, infoB),
     h('main', {},
-      h('section.hero', {}, h('button.drop', { type: 'button', onclick: start() }, h('span.disc', {}, icon('ph:plus')), h('b', {}, 'Ouvrir une photo'), h('small', {}, matchMedia('(pointer:coarse)').matches ? 'Depuis ton appareil' : 'ou dépose-la ici, ou colle-la')),
-        h('.acts', {}, act('Collage', '2 à 9 photos', 'ph:squares-four', async e => { const b = e.currentTarget, f = await pickFiles(true); if (!f.length) return; busy.show('Préparation du collage…'); try { await newCollage(f); enter(b); } finally { busy.hide(); } }), act('Détourer', 'Enlever le fond', 'ph:selection-background', start('cutout')), act('Effacer', 'Objet ou passant', 'ph:broom', start('erase')), act('Portrait', 'Peau et regard', 'ph:smiley', start('portrait')), act('Effets', 'Glitch, croquis', 'ph:magic-wand', start('fx')), act('Agrandir', 'Jusqu’à 4 fois', 'ph:arrows-out', start('upscale')), act('Animer', 'GIF ou vidéo', 'ph:film-strip', start('anime')), act('Anonymiser', 'Visages floutés', 'ph:detective', start('anon')), act('Identité', '35 × 45 mm', 'ph:identification-card', start('identite')), act('Par lot', 'Plusieurs photos', 'ph:images', () => lot()))),
-      recentSec, h('section', {}, h('h2', {}, 'Modèles'), tpl), h('section', {}, h('h2', {}, 'Toile vierge'), blank)));
-  // Les modèles apparaissent quand ils entrent à l'écran.
+      h('section.hero', { 'data-t': 'accueil' }, h('button.drop', { type: 'button', onclick: start() }, h('span.disc', {}, icon('ph:plus')), h('b', {}, 'Ouvrir une photo'), h('small', {}, matchMedia('(pointer:coarse)').matches ? 'Depuis ton appareil' : 'ou dépose-la ici, ou colle-la')),
+        h('.acts', {}, act('Collage', '2 à 9 photos', 'ph:squares-four', collage), act('Vidéo', 'Couper et recadrer', 'ph:video-camera', () => video(openPhoto)), act('Détourer', 'Enlever le fond', 'ph:selection-background', start('cutout')), act('Retouche', 'Peau et regard', 'ph:smiley', start('portrait')), act('Effacer', 'Objet ou passant', 'ph:broom', start('erase')), act('Animer', 'GIF ou vidéo', 'ph:film-strip', start('anime')), act('Replay', 'Rejouer un style', 'ph:play-circle', start('replay')), act('Étendre IA', 'Prolonger les bords', 'ph:frame-corners', start('extend')), act('Agrandir', 'Jusqu’à 4 fois', 'ph:arrows-out', start('upscale')), act('Anonymiser', 'Visages floutés', 'ph:detective', start('anon')), act('Identité', '35 × 45 mm', 'ph:identification-card', start('identite')), act('Par lot', 'Plusieurs photos', 'ph:images', () => lot()))),
+      recentSec, h('section', { 'data-t': 'accueil effets' }, h('.sh', {}, h('h2', {}, 'Effets'), more('Tout voir', 'effets')), fxg), h('section', { 'data-t': 'effets', hidden: true }, h('.sh', {}, h('h2', {}, 'Filtres')), lkg),
+      h('section', { 'data-t': 'accueil modeles' }, h('.sh', {}, h('h2', {}, 'Modèles'), more('Tout voir', 'modeles')), tpl), h('section', { 'data-t': 'accueil modeles' }, h('.sh', {}, h('h2', {}, 'Toile vierge')), blank)),
+    h('nav.nav', { 'aria-label': 'Rubriques' }, h('span.logo', { html: LOGO, 'aria-hidden': 'true' }), nav('accueil', 'Accueil', 'ph:house'), nav('effets', 'Effets', 'ph:magic-wand'), h('button.plus', { type: 'button', 'aria-label': 'Créer', title: 'Créer', onclick: creer }, icon('ph:plus')), nav('modeles', 'Modèles', 'ph:layout'), nav('projets', 'Projets', 'ph:folder-simple')));
+  // Les vignettes apparaissent et se calculent quand elles entrent à l'écran.
   let vague = 0, vagueT; const vus = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; vus.unobserve(e.target); e.target.style.setProperty('--d', vague++ * 45 + 'ms'); clearTimeout(vagueT); vagueT = setTimeout(() => vague = 0, 60); e.target.classList.add('vu'); }), { threshold: .05 });
-  const cards = TEMPLATES.map(t => { const c = document.createElement('canvas'), k = 440 / t.h; c.width = Math.round(t.w * k); c.height = 440; const b = h('button.tpl', { type: 'button', 'aria-label': 'Modèle ' + t.n, style: { aspectRatio: `${t.w}/${t.h}` }, onclick: async () => { loadDoc(await buildTemplate(t)); enter(c); } }, c); const fig = h('figure', { class: calme() ? '' : 'attend' }, b, h('figcaption', {}, t.n)); tpl.append(fig); vus.observe(fig); return [t, c, b]; });
-  const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; io.unobserve(e.target); const x = cards.find(c => c[2] === e.target); preview(x[0], x[1]).catch(console.error); }), { rootMargin: '300px' }); cards.forEach(c => io.observe(c[2]));
+  const file = []; let cours = false; const suite = async () => { if (cours) return; cours = true; while (file.length) { try { await file.shift()(); } catch (e) { console.error(e); } await new Promise(r => setTimeout(r)); } cours = false; };
+  const jobs = new Map(), io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; io.unobserve(e.target); file.push(jobs.get(e.target)); suite(); }), { rootMargin: '300px' });
+  const pose = (box, el, job) => { if (!calme()) { el.classList.add('attend'); vus.observe(el); } box.append(el); jobs.set(el, job); io.observe(el); };
+  TEMPLATES.forEach(t => { const c = document.createElement('canvas'), k = 440 / t.h; c.width = Math.round(t.w * k); c.height = 440; const b = h('button.tpl', { type: 'button', 'aria-label': 'Modèle ' + t.n, style: { aspectRatio: `${t.w}/${t.h}` }, onclick: async () => { loadDoc(await buildTemplate(t)); enter(c); } }, c); pose(tpl, h('figure', {}, b, h('figcaption', {}, t.n)), () => preview(t, c)); });
+  const tuile = (box, n, i, tool, id, passes, cls) => { const c = document.createElement('canvas'); c.width = 400; c.height = 400; pose(box, h('button.fxc', { type: 'button', class: cls, 'aria-label': n, onclick: start(tool, id) }, c, h('span', {}, n)), async () => { const s = await sample(i % 5), q = Math.min(s.width, s.height), z = document.createElement('canvas'); z.width = z.height = 400; z.getContext('2d').drawImage(s, (s.width - q) / 2, (s.height - q) / 2, q, q, 0, 0, 400, 400); c.getContext('2d').drawImage(run(z, passes()), 0, 0); }); };
+  [...VEDETTES.map(id => FX.find(f => f.id === id)), ...FX.filter(f => !VEDETTES.includes(f.id))].forEach((f, i) => tuile(fxg, f.n, [0, 2, 4, 3, 1][i % 5], 'fx', f.id, () => fxPasses({ id: f.id, p: {} }), i > 7 ? 'plus' : ''));
+  LOOKS.forEach((f, i) => tuile(lkg, f.n, i, 'looks', f.id, () => [lutPass(f.id, f.f, 1)], ''));
 }
 async function preview(t, cv) {
   const d = await buildTemplate(t); let i = 0; const ids = [];
@@ -69,7 +96,7 @@ async function preview(t, cv) {
 }
 async function paintHome() {
   let ps = []; try { ps = await listProjects(); } catch (e) { console.error(e); } urls.forEach(URL.revokeObjectURL); urls = [];
-  recentSec.hidden = !ps.length;
+  recentSec.hidden = tab === 'accueil' ? !ps.length : tab !== 'projets'; noneBox.hidden = !(tab === 'projets' && !ps.length);
   recentBox.replaceChildren(...ps.map(p => { const u = URL.createObjectURL(p.thumb); urls.push(u); const more = btn('Options de ' + p.name, 'ph:dots-three', () => menu(more, [['Renommer', 'ph:pencil-simple', () => rename(p)], ['Copier le style', 'ph:paint-roller', () => { const l = p.doc.layers.find(l => l.type === 'image' && l.bmp && (l.adj || l.lut || l.efx?.length)); l ? copieStyle(l) : toast('Ce projet n’a ni réglage, ni filtre, ni effet à copier.'); }], ['Dupliquer', 'ph:copy', async () => { await duplicateProject(p.id); paintHome(); }], ['Supprimer', 'ph:trash', () => { const d = dialog('Supprimer ce projet ?', h('p', {}, `« ${p.name} » sera effacé de cet appareil, sans retour possible. Les images déjà exportées ne sont pas touchées.`), [pill('Garder', () => d.close(), { cls: 'big' }), pill('Supprimer', async () => { d.close(); await deleteProject(p.id); paintHome(); }, { cls: 'big danger' })]); }, 'danger']]), 'ibtn');
     return h('.proj', {}, h('button.pth', { type: 'button', 'aria-label': 'Ouvrir ' + p.name, onclick: async e => { const v = e.currentTarget.querySelector('img'); busy.show('Ouverture…'); try { await openProject(p.id); enter(v); } catch (e) { toast(e.message); } finally { busy.hide(); } } }, h('img', { src: u, alt: '', style: { aspectRatio: `${p.w}/${p.h}` } })), h('.pinfo', {}, h('span', {}, p.name), more)); }));
 }
@@ -87,18 +114,56 @@ async function exportDoc() {
 function exportImage() {
     const d = ed.doc, alpha = d.bg.type === 'none' && !(d.layers[0]?.base && !d.layers[0].mask && bitmaps.get(d.layers[0].bmp)?._opaque && d.layers[0].op === 1 && !d.layers[0].crop && !d.layers[0].rad) || d.frame?.id === 'stamp', st = { f: alpha ? 'png' : 'jpeg', q: .92, k: 1 };
     const iosLim = Math.sqrt(16.7e6 / (d.w * d.h)), big = Math.min(4, matchMedia('(pointer:coarse)').matches ? iosLim : 8192 / Math.max(d.w, d.h)), ks = [['0,5×', .5], ['1×', 1], ['2×', 2], ['4×', 4]].filter(k => k[1] <= Math.max(1, big + .001)), info = h('p.meta'), prev = h('.eprev', {}, renderDoc(d, Math.min(1, 520 / Math.max(d.w, d.h)), { full: 'proxy' })); prev.classList.toggle('alpha', alpha);
-    let blob, key; const make = async () => { const k = JSON.stringify(st); if (blob && key === k) return blob; const kk = Math.min(st.k, big > 1 ? 99 : Math.max(big, .1)); const c = renderDoc(d, kk, { full: 'export', matte: st.f === 'jpeg' ? '#ffffff' : null }); blob = await densite(await toBlob(c, 'image/' + st.f, st.q), Math.round((d.dpi || 0) * st.k)); if (blob.type !== 'image/' + st.f) toast('Ce navigateur ne sait pas écrire du WebP : fichier PNG à la place.'); key = k; return blob; };
-    let t; const size = () => { clearTimeout(t); info.textContent = `${Math.round(d.w * st.k)} × ${Math.round(d.h * st.k)} px · calcul du poids…`; t = setTimeout(async () => { try { const b = await make(); info.textContent = `${Math.round(d.w * st.k)} × ${Math.round(d.h * st.k)} px · ${poids(b.size)}`; } catch (e) { info.textContent = e.message; } }, 250); };
-    const name = () => propre(d.name) + '.' + ({ 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type] || 'png');
+    let key, pending, t;
+    const make = () => {
+      const current = JSON.stringify(st);
+      if (key === current && pending) return pending;
+      key = current;
+      const { f, q, k, kb } = st;
+      pending = (async () => {
+        const kk = Math.min(k, big > 1 ? 99 : Math.max(big, .1));
+        const c = renderDoc(d, kk, { full: 'export', matte: f === 'jpeg' ? '#ffffff' : null });
+        const encode = async quality => densite(await toBlob(c, 'image/' + f, quality), Math.round((d.dpi || 0) * k));
+        if (!kb || f === 'png') return encode(q);
+        const limit = kb * 1000;
+        let lo = 1, hi = 100, best;
+        while (lo <= hi) {
+          const mid = Math.floor((lo + hi) / 2), candidate = await encode(mid / 100);
+          if (candidate.size <= limit) { best = candidate; lo = mid + 1; }
+          else hi = mid - 1;
+        }
+        if (!best) throw new Error('Poids trop faible. Réduis les dimensions ou augmente la limite.');
+        return best;
+      })();
+      return pending;
+    };
+    const size = () => {
+      clearTimeout(t);
+      const current = JSON.stringify(st), dims = Math.round(d.w * st.k) + ' × ' + Math.round(d.h * st.k) + ' px';
+      info.textContent = dims + ' · calcul du poids…';
+      t = setTimeout(async () => {
+        try {
+          const b = await make();
+          if (current === JSON.stringify(st)) info.textContent = dims + ' · ' + poids(b.size) + (b.type !== 'image/' + st.f ? ' · PNG de secours' : '');
+        } catch (e) { if (current === JSON.stringify(st)) info.textContent = e.message; }
+      }, 250);
+    };
+    const name = blob => propre(d.name) + '.' + ({ 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type] || 'png');
     const qd = dial({ label: 'Qualité', min: 40, max: 100, def: 92, value: 92, unit: ' %', oninput: v => { st.q = v / 100; size(); } }); qd.hidden = st.f === 'png';
-    const save = async () => { try { telecharge(await make(), name()); dlg.close(); toast('Image enregistrée.'); } catch (e) { toast(e.message); } };
-    const share = async () => { try { partage(await make(), name()); } catch (e) { toast(e.message); } };
+    const limit = h('input.search', { type:'number', inputMode:'numeric', min:1, step:1, placeholder:'Sans limite', oninput:()=>{
+      st.kb = Math.max(0, Math.floor(Number(limit.value) || 0));
+      qd.hidden = st.f === 'png' || !!st.kb; size();
+    }});
+    const cap = h('label.exportLimit', {hidden:st.f==='png'}, 'Poids maximal (Ko)', limit);
+    const save = async () => { try { const file=await make(); telecharge(file, name(file)); dlg.close(); toast('Image enregistrée.'); } catch (e) { toast(e.message); } };
+    const share = async () => { try { const file=await make(); partage(file, name(file)); } catch (e) { toast(e.message); } };
     const copyB = async () => { try { const c = renderDoc(d, 1); await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(c) })]); toast('Image copiée.'); } catch { toast('Copie refusée par le navigateur.'); } };
-    const dlg = dialog('Exporter', [prev, h('.row.center', {}, seg([{ id: 'jpeg', label: 'JPEG' }, { id: 'png', label: 'PNG' }, { id: 'webp', label: 'WebP' }], st.f, v => { st.f = v; qd.hidden = v === 'png'; size(); })), h('.row.center', {}, seg(ks.map(k => ({ id: k[1], label: k[0] })), 1, v => { st.k = v; size(); })), qd, info, alpha ? h('p.hint', {}, 'Le fond est transparent : le JPEG le remplacera par du blanc.') : ''], [navigator.share && pill('Partager', share, { cls: 'big', icon: 'ph:share-network' }), window.ClipboardItem && pill('Copier', copyB, { cls: 'big', icon: 'ph:copy' }), pill('Enregistrer', save, { cls: 'big solid', icon: 'ph:download-simple' })].filter(Boolean)); size();
+    const nom = h('input.search', { value: d.name, maxLength: 60, 'aria-label': 'Nom du fichier', oninput: () => { d.name = nom.value.trim() || 'Sans titre'; ed.hist.forEach(x => x.name = d.name); ed.dirty = true; } });
+    const dlg = dialog('Exporter', [prev, nom, h('.row.center', {}, seg([{ id: 'jpeg', label: 'JPEG' }, { id: 'png', label: 'PNG' }, { id: 'webp', label: 'WebP' }], st.f, v => { st.f = v; cap.hidden = v === 'png'; qd.hidden = cap.hidden || !!st.kb; size(); })), h('.row.center', {}, seg(ks.map(k => ({ id: k[1], label: k[0] })), 1, v => { st.k = v; size(); })), qd, cap, info, alpha ? h('p.hint', {}, 'Le fond est transparent : le JPEG le remplacera par du blanc.') : ''], [navigator.share && pill('Partager', share, { cls: 'big', icon: 'ph:share-network' }), window.ClipboardItem && pill('Copier', copyB, { cls: 'big', icon: 'ph:copy' }), pill('Enregistrer', save, { cls: 'big solid', icon: 'ph:download-simple' })].filter(Boolean)); size();
 }
 
 /* ---------- démarrage ---------- */
-const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--ink)"/><g fill="var(--paper)"><path d="M16 5.5l4 6.2h-8z"/><rect x="15" y="14" width="2" height="12" rx="1"/><rect x="10.4" y="18" width="2" height="8" rx="1"/><rect x="19.6" y="18" width="2" height="8" rx="1"/><rect x="5.8" y="20.5" width="2" height="5.5" rx="1"/><rect x="24.2" y="20.5" width="2" height="5.5" rx="1"/></g></svg>';
+const LOGO = '<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#e30b5c"/><g fill="#fff"><path fill-rule="evenodd" d="M232 118a138 138 0 1 0 0 276a138 138 0 0 0 0-276zM232 200a56 56 0 1 1 0 112a56 56 0 0 1 0-112z"/><path d="M302 126h84v268h-84z"/></g></svg>';
 initEditor(edEl, { home: () => goHome(), exportDoc }); buildHome(); paintHome(); initCompte(infoB);
 on(async (t, l) => { if (t === 'fillslot') { const f = await pickFiles(ed.doc.layers.filter(x => x.slot && !x.bmp).length > 1); if (!f.length) return; const empty = [layer(l.id), ...ed.doc.layers.filter(x => x.slot && !x.bmp && x.id !== l.id)]; for (let i = 0; i < Math.min(f.length, empty.length); i++) await setPhoto(empty[i], f[i]); } });
 const incoming = files => { files = [...files].filter(f => f.type.startsWith('image/')); if (!files.length) return; if (edEl.hidden) openPhoto(files); else if (!toolOpen()) { const s = layer(ed.sel); s?.slot ? setPhoto(s, files[0]) : addPhotos(files); } };
@@ -116,5 +181,4 @@ if ('serviceWorker' in navigator && !__DEV__) {
 }
 // Photo reçue par le menu « Partager » du téléphone.
 if (new URLSearchParams(location.search).has('partage')) (async () => { history.replaceState(null, '', '/'); const c = await caches.open('partage'), ks = await c.keys(), fs = []; for (const k of ks) { const r = await c.match(k); fs.push(new File([await r.blob()], 'Photo', { type: r.headers.get('content-type') })); await c.delete(k); } openPhoto(fs); })();
-import { FX } from './effects.js'; import { LOOKS } from './looks.js'; import { run, copy, fxPasses, lutPass } from './gl.js';
 if (__DEV__) window.__art = { ed, openTool, endTool, renderDoc, loadDoc, buildTemplate, TEMPLATES, commit, placeDoc, FX, LOOKS, run, copy, fxPasses, lutPass, bitmaps };

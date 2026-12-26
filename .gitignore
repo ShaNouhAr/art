@@ -21,3 +21,7 @@ node_modules/
 /tools/shots.cjs
 /tools/cmp.mjs
 /tools/probe*.mjs
+/android/build/
+/android/res/drawable-nodpi/art.png
+*.p12
+*.jks

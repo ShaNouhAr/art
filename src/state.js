@@ -72,7 +72,7 @@ export const emit = (type, data) => ed.listeners.forEach(f => f(type, data));
 
 export const layer = id => ed.doc?.layers.find(l => l.id === id);
 export const selected = () => ed.sel && layer(ed.sel);
-export const baseLayer = () => ed.doc?.layers.find(l => l.base) || ed.doc?.layers.find(l => l.type === 'image' && l.bmp);
+export const baseLayer = () => ed.doc?.layers.find(l => l.base) || ed.doc?.layers.find(l => l.type === 'image' && l.bmp && !l.tex && !l.flare);
 /** Calque image visé par les outils photo. */
 export const target = () => { const s = selected(); return s ? (s.type === 'image' && s.bmp ? s : null) : (baseLayer() || null); };
 
@@ -94,7 +94,7 @@ export function docFromCanvas(c, name) {
 
 export function changed() { emit('render'); }
 
-const usedBitmaps = d => {
+export const usedBitmaps = d => {
   const s = new Set();
   for (const l of d.layers) { if (l.bmp) s.add(l.bmp); if (l.mask) s.add(l.mask); }
   if (d.bg?.bmp) s.add(d.bg.bmp);

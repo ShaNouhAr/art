@@ -55,12 +55,12 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (t?.compare) { /* rien par-dessus */ } else {
     const s = selected(); if (s && !t?.draw && !s.hidden) handles(s);
-    if (guides.length) { ctx.strokeStyle = '#ff2d55'; ctx.lineWidth = 1; for (const g of guides) { ctx.beginPath(); if (g.x != null) { const a = V.x + g.x * V.k; ctx.moveTo(a, V.y); ctx.lineTo(a, V.y + d.h * V.k); } else { const a = V.y + g.y * V.k; ctx.moveTo(V.x, a); ctx.lineTo(V.x + d.w * V.k, a); } ctx.stroke(); } }
+    if (guides.length) { ctx.strokeStyle = '#39e0ff'; ctx.lineWidth = 1; for (const g of guides) { ctx.beginPath(); if (g.x != null) { const a = V.x + g.x * V.k; ctx.moveTo(a, V.y); ctx.lineTo(a, V.y + d.h * V.k); } else { const a = V.y + g.y * V.k; ctx.moveTo(V.x, a); ctx.lineTo(V.x + d.w * V.k, a); } ctx.stroke(); } }
   }
   t?.draw?.(ctx, 1);
 }
 /* ---------- poignées ---------- */
-const SEL = '#2b5bff';
+const SEL = '#ff2e7e';
 function handlePts(l) {
   const m = layerM(l), P = (x, y) => { const q = m.transformPoint(new DOMPoint(x, y)); return toScreen(q); };
   const o = { tl: P(0, 0), tr: P(l.w, 0), br: P(l.w, l.h), bl: P(0, l.h), c: P(l.w / 2, l.h / 2) };

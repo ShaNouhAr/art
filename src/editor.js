@@ -7,7 +7,7 @@ import { renderDoc, dropCaches } from './render.js';
 
 const TOOLS = new Map();
 export const def = t => TOOLS.set(t.id, t);
-let root, panel, dock, top, layersBox, nameEl, undoB, redoB, snap, cur, ctxbar;
+let root, head, panel, sheet, dock, top, layersBox, nameEl, undoB, redoB, snap, cur, ctxbar;
 
 export const refresh = () => { changed(); };
 
@@ -17,11 +17,11 @@ const sig = d => JSON.stringify(d, (k, v) => v == null ? undefined : v);
 export function startTool(t) {
   if (cur) endTool(false);
   snap = t.before || { doc: clone(ed.doc), sel: ed.sel }; cur = t; ed.tool = t.stage || {}; ed.tool.lockSel ??= true;
-  const body = h('.pbody'), ok = h('button.ibtn.ok', { type: 'button', 'aria-label': 'Valider', title: 'Valider', onclick: () => endTool(true) }, icon('ph:check'));
+  const body = h('.pbody'), ok = h('button.ok', { type: 'button', onclick: () => endTool(true) }, 'Appliquer');
   const cmp = t.compare !== false && h('button.ibtn', { type: 'button', 'aria-label': 'Maintenir pour comparer', title: 'Maintenir pour comparer' }, icon('ph:square-split-horizontal'));
   if (cmp) { const d0 = () => { if (cur !== t || cmp._d) return; cmp._d = ed.doc; ed.doc = clone(snap.doc); ed.tool.compare = true; t.onCompare?.(true); render(); }, d1 = () => { if (!cmp._d) return; ed.doc = cmp._d; cmp._d = null; ed.tool.compare = false; t.onCompare?.(false); render(); }; cmp.addEventListener('pointerdown', e => { cmp.setPointerCapture(e.pointerId); d0(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cmp.addEventListener(n, d1); cmp.addEventListener('contextmenu', e => e.preventDefault()); }
-  panel.replaceChildren(h('.phead', {}, btn('Annuler', 'ph:x', () => endTool(false), 'ibtn'), h('h2', {}, t.title), h('.pact', {}, t.actions, cmp), ok), body);
-  root.classList.add('tooling'); root.classList.toggle('wide', !!t.tall); entre(panel); dock.hidden = true;
+  head.replaceChildren(btn('Annuler', 'ph:x', () => endTool(false), 'ibtn'), h('h2', {}, t.title), h('.pact', {}, t.actions, t.undo && btn('Annuler le dernier geste', 'ph:arrow-u-up-left', () => t.undo(), 'ibtn hundo'), cmp), ok); panel.replaceChildren(body); toggleSheet(false);
+  root.classList.add('tooling'); root.classList.toggle('wide', !!t.tall); entre(head); entre(panel); dock.hidden = true;
   t.el = body; t.body?.(body); emit('tool'); render(); return body;
 }
 export async function endTool(ok, silent) {
@@ -32,8 +32,8 @@ export async function endTool(ok, silent) {
   if (cur !== t) return;
   cur = null; ed.tool = null; t.done?.(ok);
   if (!ok) { ed.doc = snap.doc; ed.sel = layer(snap.sel) ? snap.sel : null; }
-  if (ok) { navigator.vibrate?.(8); anime(panel.querySelector('.ok'), [{ transform: 'none' }, { transform: 'scale(1.18)' }, { transform: 'none' }], 150); }
-  sort(panel); dock.hidden = false; root.classList.remove('tooling', 'wide');
+  if (ok) { navigator.vibrate?.(8); anime(head.querySelector('.ok'), [{ transform: 'none' }, { transform: 'scale(1.06)' }, { transform: 'none' }], 150); }
+  sort(head); sort(panel); dock.hidden = false; root.classList.remove('tooling', 'wide');
   emit('select'); emit('tool');
   if (ok && sig(ed.doc) !== sig(snap.doc)) commit(); else render();
 }
@@ -41,6 +41,7 @@ export const toolOpen = () => cur;
 export async function openTool(id, arg) {
   const t = TOOLS.get(id); if (!t) return;
   if (cur) await endTool(true); if (cur) return;
+  toggleSheet(false); actif = id;
   if (t.needs === 'image') {
     const l = target();
     if (!l) { const s = ed.doc.layers.find(l => l.slot && !l.bmp); if (s) { toast('Ajoute d’abord une photo.'); emit('fillslot', s); } else toast(ed.doc.layers.length ? 'Sélectionne une photo pour cet outil.' : 'Ajoute d’abord une photo.'); return; }
@@ -52,22 +53,35 @@ export async function openTool(id, arg) {
 }
 
 /* ---------- rail contextuel ---------- */
-const MAIN = ['crop', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'anon', '|', 'addphoto', 'text', 'stickers', 'shapes', 'draw', 'qr', '|', 'anime', 'style', 'palette', '|', 'frame', 'bg', 'format', 'expose', '|', 'liquify', 'clone', 'upscale', 'identite'];
+const MAIN = ['@outils', 'fx', 'portrait', 'cutout', 'text', 'stickers', 'addphoto', 'brushes', 'border', 'texture', 'draw', 'flare', 'frame', 'bubble'];
+/** Tiroir « Outils » : tout ce qui n'est pas dans la barre. */
+const SHEET = [
+  ['Photo', ['crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'heal', 'hair', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
+  ['Projet', ['replay', 'style', 'palette', 'anime', 'shapes', 'qr', 'expose', 'bg', 'format']],
+];
 const CTX = {
-  image: ['replace', 'cutout', 'mask', 'cropshape', 'adjust', 'looks', 'fx', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'erase', 'portrait', 'hair', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
-  slot: ['replace', 'swap', 'adjust', 'looks', 'fx', 'cutout', 'erase', 'portrait', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
-  text: ['edit', 'font', 'color', 'textstyle', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
+  image: ['replace', 'cutout', 'separate', 'mask', 'freecut', 'cropshape', 'adjust', 'looks', 'fx', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
+  slot: ['replace', 'swap', 'adjust', 'looks', 'fx', 'cutout', 'select', 'motion', 'disperse', 'erase', 'portrait', 'heal', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
+  text: ['edit', 'bubble', 'font', 'color', 'textstyle', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
   shape: ['shapefill', 'shapeline', 'shapes', 'anime', '|', 'shadow', 'blend'],
+  flare: ['flare', 'blend', 'mask', 'anime'],
 };
+let actif = null;
+function toggleSheet(v = sheet.hidden) {
+  if (v === !sheet.hidden && !sheet.classList.contains('sort')) return;
+  if (v) { sheet.replaceChildren(h('.shead', {}, h('h2', {}, 'Outils'), btn('Fermer les outils', 'ph:caret-down', () => toggleSheet(false), 'ibtn')), ...SHEET.flatMap(([n, ids]) => [h('h3', {}, n), h('.sgrid', {}, ids.map(item))])); sheet.scrollTop = 0; entre(sheet); } else sort(sheet);
+  root.classList.toggle('sheeting', v); dock.querySelector('[data-id="@outils"]')?.classList.toggle('on', v); if (v && matchMedia('(max-width:899px)').matches) toggleLayers(false);
+}
 function item(id) {
   if (id === '|') return h('span.sep');
+  if (id === '@outils') { const b = round('Outils', 'ph:dots-nine', () => toggleSheet()); b.dataset.id = id; return b; }
   const t = TOOLS.get(id); if (!t) { console.warn('outil absent', id); return null; }
-  return round(t.label, t.icon, () => openTool(id), { dot: t.dot?.() });
+  const b = round(t.label, t.icon, () => openTool(id), { dot: t.dot?.() }); b.dataset.id = id; return b;
 }
 function paintDock() {
   if (!ed.doc) return; const s = selected();
-  const collage = ed.doc.collage && !s; let ids = s ? (s.slot ? (s.bmp ? CTX.slot : ['replace']) : s.qr ? ['qr', 'cropshape', 'anime', '|', 'outline', 'shadow', 'blend', 'mysticker'] : CTX[s.type]) : collage ? ['layout', 'colstyle', 'format', 'bg', '|', 'text', 'stickers', 'shapes', 'draw', 'addphoto', 'qr', '|', 'anime', 'style', 'palette', 'frame'] : MAIN;
-  if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'stickers', 'shapes', 'draw', 'qr', '|', 'bg', 'format', 'frame', 'anime'];
+  const collage = ed.doc.collage && !s; let ids = s ? (s.slot ? (s.bmp ? CTX.slot : ['replace']) : s.flare ? CTX.flare : s.qr ? ['qr', 'cropshape', 'anime', '|', 'outline', 'shadow', 'blend', 'mysticker'] : CTX[s.type]) : collage ? ['layout', 'colstyle', 'format', 'bg', '|', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'addphoto', 'qr', '|', 'texture', 'flare', 'border', 'frame', 'anime', 'style', 'palette'] : MAIN;
+  if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'qr', '|', 'bg', 'format', 'texture', 'flare', 'border', 'frame', 'anime'];
   const r = rail(ids.map(item)); ctxbar.replaceChildren();
   if (s) {
     const a = ed.doc.layers, i = a.indexOf(s);
@@ -78,15 +92,16 @@ function paintDock() {
     if (!s.slot) { ctxbar.children[2].disabled = i <= 0 || a[i - 1]?.base; ctxbar.children[3].disabled = i === a.length - 1; }
   }
   ctxbar.hidden = !s; const old = dock.querySelector('.rail'), keep = old && dock._k === ids.join() ? old.scrollLeft : 0; dock._k = ids.join();
-  old ? old.replaceWith(r) : dock.append(r); r.scrollLeft = keep;
+  old ? old.replaceWith(r) : dock.append(r); r.scrollLeft = keep; marque();
 }
+const marque = () => dock.querySelectorAll('.round').forEach(b => b.classList.toggle('on', !!cur && b.dataset.id === actif || b.dataset.id === '@outils' && !sheet.hidden && !sheet.classList.contains('sort')));
 export const kind = l => l.name || ({ image: 'Image', text: 'Texte', shape: 'Forme' })[l.type];
 export function shift(l, d) { const a = ed.doc.layers, i = a.indexOf(l), j = i + d; if (j < 0 || j >= a.length || a[j].base) return; a.splice(i, 1); a.splice(j, 0, l); commit(); emit('select'); }
 export function dup() { const s = selected(); if (!s || s.slot) return; const c = { ...clone(s), id: uid(), base: false }, o = Math.min(ed.doc.w, ed.doc.h) * .04; c.x += o; c.y += o; addLayer(c, ed.doc.layers.indexOf(s) + 1); commit(); }
 
 /* ---------- calques ---------- */
 let layersOpen = false;
-export function toggleLayers(v = !layersOpen) { layersOpen = v; root.classList.toggle('withlayers', v); if (v) { entre(layersBox); paintLayers(); } else sort(layersBox); }
+export function toggleLayers(v = !layersOpen) { layersOpen = v; if (v && matchMedia('(max-width:899px)').matches) toggleSheet(false); root.classList.toggle('withlayers', v); if (v) { entre(layersBox); paintLayers(); } else sort(layersBox); }
 let thT;
 function paintLayers() { clearTimeout(thT); thT = setTimeout(paintLayersNow, 60); }
 function paintLayersNow() {
@@ -101,7 +116,7 @@ function paintLayersNow() {
     if (!l.base && !l.slot) dragRow(row, l);
     list.append(row);
   }
-  layersBox.replaceChildren(h('.phead', {}, h('h2', {}, 'Calques'), btn('Fermer', 'ph:x', () => toggleLayers(false), 'ibtn')), a.length ? list : h('p.empty', {}, 'Rien pour l’instant. Ajoute une photo, du texte ou un sticker.'));
+  layersBox.replaceChildren(h('.lhead', {}, h('h2', {}, 'Calques'), btn('Fermer', 'ph:x', () => toggleLayers(false), 'ibtn')), a.length ? list : h('p.empty', {}, 'Rien pour l’instant. Ajoute une photo, du texte ou un sticker.'));
 }
 function dragRow(row, l) {
   const g = h('span.grip', { 'aria-hidden': 'true' }, icon('ph:dots-six-vertical')); row.append(g); let y0, idx;
@@ -116,15 +131,16 @@ export function initEditor(el, { home, exportDoc }) {
   nameEl = h('input.name', { 'aria-label': 'Nom du projet', maxLength: 60, onchange: e => { ed.doc.name = e.target.value.trim() || 'Sans titre'; ed.hist.forEach(d => d.name = ed.doc.name); saveNow(); }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } });
   const hist = async d => { if (cur?.undo && d < 0 && cur.undo()) return; if (cur) { if (d < 0) endTool(false); return; } if (ed.hi + d < 0 || ed.hi + d >= ed.hist.length) return; fondu(); go(d); anime((d < 0 ? undoB : redoB).firstChild, [{ transform: 'none' }, { transform: `rotate(${d * 50}deg)` }, { transform: 'none' }], 280); };
   undoB = btn('Annuler l’action', 'ph:arrow-u-up-left', () => hist(-1), 'ibtn'); redoB = btn('Rétablir', 'ph:arrow-u-up-right', () => hist(1), 'ibtn');
-  top = h('header.top', {}, btn('Accueil', 'ph:house', home, 'ibtn'), nameEl, h('.grow'), undoB, redoB, btn('Calques', 'ph:stack', () => toggleLayers(), 'ibtn'), h('button.cta', { type: 'button', onclick: exportDoc }, icon('ph:export'), h('span', {}, 'Exporter')));
-  const stage = h('.stage'); panel = h('section.panel', { 'aria-live': 'off', hidden: true }); ctxbar = h('.ctx', { hidden: true }); dock = h('nav.dock', { 'aria-label': 'Outils' }, ctxbar); layersBox = h('aside.layers', { hidden: true });
-  el.append(top, stage, panel, dock, layersBox); initStage(stage); if (matchMedia('(min-width:900px)').matches) toggleLayers(true);
+  top = h('header.top', {}, btn('Accueil', 'ph:caret-left', home, 'ibtn'), nameEl, undoB, redoB, h('.grow'), btn('Calques', 'ph:stack', () => toggleLayers(), 'ibtn'), h('button.cta', { type: 'button', onclick: exportDoc }, 'Exporter'));
+  const stage = h('.stage'); head = h('header.phead', { hidden: true }); panel = h('section.panel', { 'aria-live': 'off', hidden: true }); sheet = h('section.sheet', { hidden: true, 'aria-label': 'Outils' }); ctxbar = h('.ctx', { hidden: true }); dock = h('nav.dock', { 'aria-label': 'Outils' }, ctxbar); layersBox = h('aside.layers', { hidden: true });
+  el.append(top, stage, head, panel, sheet, dock, layersBox); initStage(stage); if (matchMedia('(min-width:900px)').matches) toggleLayers(true);
   on((t, d) => {
     if (t === 'select' || t === 'doc') paintDock();
     if (t === 'select' || t === 'history' || t === 'doc') { if (layersOpen) paintLayers(); }
     if (t === 'history' || t === 'doc') { undoB.disabled = ed.hi <= 0; redoB.disabled = ed.hi >= ed.hist.length - 1; paintDock(); }
-    if (t === 'tool') { undoB.disabled = !cur && ed.hi <= 0; redoB.disabled = !!cur || ed.hi >= ed.hist.length - 1; }
+    if (t === 'tool') { marque(); undoB.disabled = !cur && ed.hi <= 0; redoB.disabled = !!cur || ed.hi >= ed.hist.length - 1; }
     if (t === 'doc' && document.activeElement !== nameEl) nameEl.value = ed.doc.name;
+    if (t === 'touch' && !cur) toggleSheet(false);
     if (t === 'undo') hist(d); if (t === 'toolcancel') endTool(false); if (t === 'toolapply') endTool(true); if (t === 'export') exportDoc();
     if (t === 'dup') dup(); if (t === 'dbl') { if (d.type === 'text') { select(d.id); openTool('edit'); } else if (!d.slot) { select(d.id); } }
     if (t === 'error') toast(d.message.split('\n')[0]);

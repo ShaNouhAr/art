@@ -3,7 +3,8 @@ import { ed, bmp, proxy, mkCanvas, PROXY, resized, clamp, setThumbMaker } from '
 import { run, copy, adjPasses, lutPass, fxPasses } from './gl.js';
 import { look } from './looks.js';
 import { SHAPES } from './shapes.js';
-import { drawFrame } from './frames.js';
+import { drawFrame, drawBorder } from './frames.js';
+import { bulle, dessineBulle, bulleMarge } from './bulles.js';
 import { etat } from './anim.js';
 
 /** Instant dessiné : null pour l'image fixe, sinon secondes depuis le début de l'animation. */
@@ -63,7 +64,8 @@ export function layoutText(l) {
     const wide = 2 * out * (half > Math.PI / 2 ? 1 : Math.sin(half)), tall = out - (half >= Math.PI ? -out : (half > Math.PI / 2 ? out : R) * Math.cos(half));
     return { lines, ws, lh, pad, w: wide + pad * 2, h: Math.max(tall, H) + pad * 2, R, a };
   }
-  return { lines, ws, lh, pad, w: tw + pad * 2, h: lh * lines.length + pad * 2 };
+  const hh = lh * lines.length, b = l.bub && bulle(l.bub.id), px = b ? tw * (b.kx - 1) / 2 + l.size * .42 : pad, py = b ? hh * (b.ky - 1) / 2 + l.size * .32 : pad;
+  return { lines, ws, lh, pad, px, py, w: tw + px * 2, h: hh + py * 2 };
 }
 export function fitText(l) { const t = layoutText(l); l.w = t.w; l.h = t.h; }
 export function paintOf(x, f, w, h) {
@@ -74,6 +76,7 @@ export function paintOf(x, f, w, h) {
 }
 function drawText(x, l, k) {
   const t = layoutText(l); x.scale(k, k);
+  if (l.bub) dessineBulle(x, l);
   if (l.box) { x.fillStyle = paintOf(x, l.box.c, l.w, l.h); x.beginPath(); x.roundRect(0, 0, l.w, l.h, Math.min(l.w, l.h) / 2 * (l.box.r ?? .2)); x.fill(); }
   x.font = fontCss(l); x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
   const m = x.measureText('Hg'), asc = m.fontBoundingBoxAscent || l.size * .8, desc = m.fontBoundingBoxDescent || l.size * .2, ls = (l.ls || 0) * l.size;
@@ -95,10 +98,10 @@ function drawText(x, l, k) {
         }
         return;
       }
-      const free = l.w - t.pad * 2 - t.ws[i] + ls * 0, ax = l.align === 'left' ? 0 : l.align === 'right' ? free : free / 2;
-      const y = t.pad + i * t.lh + (t.lh - asc - desc) / 2 + asc;
-      if ('letterSpacing' in x || !ls) { spacing(x, ls); x[fn](s, t.pad + ax, y); spacing(x, 0); }
-      else { let p = t.pad + ax; for (const ch of s) { x[fn](ch, p, y); p += x.measureText(ch).width + ls; } }
+      const free = l.w - t.px * 2 - t.ws[i], ax = l.align === 'left' ? 0 : l.align === 'right' ? free : free / 2;
+      const y = t.py + i * t.lh + (t.lh - asc - desc) / 2 + asc;
+      if ('letterSpacing' in x || !ls) { spacing(x, ls); x[fn](s, t.px + ax, y); spacing(x, 0); }
+      else { let p = t.px + ax; for (const ch of s) { x[fn](ch, p, y); p += x.measureText(ch).width + ls; } }
     });
   }
 }
@@ -139,7 +142,7 @@ function contentOf(l, s, full) {
   else if (l.type === 'shape') drawShape(x, l, s);
   return c;
 }
-const padOf = l => (l.outline?.w || 0) * Math.min(l.w, l.h) + (l.type !== 'image' ? Math.max((l.stroke?.w || 0) * (l.size || Math.min(l.w, l.h)), 0) + (l.size || 0) * .35 : 0);
+const padOf = l => (l.outline?.w || 0) * Math.min(l.w, l.h) + (l.type !== 'image' ? Math.max((l.stroke?.w || 0) * (l.size || Math.min(l.w, l.h)), 0) + (l.size || 0) * .35 + (l.bub ? bulleMarge(l) : 0) : 0);
 function tint(c, col) { const x = c.getContext('2d'); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = 'source-over'; return c; }
 
 export function renderLayer(l, s, full) {
@@ -229,6 +232,7 @@ export function drawBg(x, d) {
 export function compose(x, d, k, full, skip) {
   drawBg(x, d);
   for (const l of d.layers) if (l.id !== skip) drawLayer(x, l, k, full, d);
+  if (d.border) drawBorder(x, d);
   if (d.frame) drawFrame(x, d, k);
 }
 export function renderDoc(d, scale = 1, { full = 'export', matte } = {}) {

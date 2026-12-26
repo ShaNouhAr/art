@@ -34,3 +34,9 @@ export function drawFrame(x, d) {
   const f = FRAMES.find(f => f.id === d.frame.id); if (!f) return;
   x.save(); x.fillStyle = x.strokeStyle = d.frame.c; x.globalAlpha = d.frame.o ?? 1; f.f(x, d.w, d.h, Math.min(d.w, d.h), d.frame.s ?? .05); x.restore();
 }
+/** Bordure en deux bandes : extérieure puis intérieure. */
+export function drawBorder(x, d) {
+  const b = d.border, u = Math.min(d.w, d.h), r = b.r * u, o = b.o * u, i = b.i * u; x.save();
+  const bande = (a, z, c, ra, rz) => { const p = new Path2D(); a > 0 ? p.roundRect(a, a, d.w - a * 2, d.h - a * 2, ra) : p.rect(-2, -2, d.w + 4, d.h + 4); p.roundRect(z, z, Math.max(0, d.w - z * 2), Math.max(0, d.h - z * 2), rz); x.fillStyle = c; x.fill(p, 'evenodd'); };
+  if (i > .1) bande(o > .1 ? o - .5 : 0, o + i, b.ic, r, Math.max(0, r - i)); if (o > .1 || r > .1 && i <= .1) bande(0, o, b.oc, 0, r); else if (r > .1) bande(0, 0, b.ic, 0, r); x.restore();
+}

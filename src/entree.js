@@ -11,3 +11,5 @@ f.onsubmit = async e => {
   catch { m.textContent = 'Pas de connexion.'; }
   b.disabled = false; f.password.select();
 };
+
+if ((navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent)) && !matchMedia('(display-mode: standalone)').matches && !document.referrer.startsWith('android-app://fr.shanouhar.art') && new URLSearchParams(location.search).get('source') !== 'apk') $('apk').hidden = false;
