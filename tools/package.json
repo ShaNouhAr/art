@@ -42,6 +42,8 @@
     "emojibase-data": "^18.0.0",
     "esbuild": "^0.28.2",
     "onnxruntime-web": "^1.31.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.64.1"
   },
   "allowScripts": {

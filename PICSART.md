@@ -42,7 +42,7 @@ Art sait déjà retoucher la peau, les rides, les cernes, les boutons, les dents
 - [ ] Simuler différentes coupes de cheveux
 - [ ] Appliquer des styles complets de maquillage par IA
 - [ ] Obtenir les recommandations d’un styliste virtuel
-- [ ] Choisir individuellement un visage dans une photo de groupe
+- [x] Choisir individuellement un visage dans une photo de groupe (27 décembre 2026, test `ajouts visages`)
 - [ ] **Partiel** — Proposer plusieurs styles de beauté automatiques
 - [ ] **Partiel** — Modifier les traits du visage par instruction écrite. Art propose des curseurs manuels.
 
@@ -73,16 +73,16 @@ Art sait sélectionner le sujet principal, détourer, inverser un masque, efface
 - [ ] **Partiel** — Réutiliser la sélection des cheveux dans tous les outils
 - [ ] **Partiel** — Séparer plusieurs objets indépendants en calques au-delà du duo sujet et fond
 - [ ] **Partiel** — Harmoniser automatiquement le sujet avec un nouveau décor
-- [ ] Suppression dédiée des fonds verts
+- [x] Suppression dédiée des fonds verts (27 décembre 2026, test `ajouts vert`)
 
 Références — [AI Select](https://picsart.com/blog/meet-ai-select-the-fastest-way-to-edit-photos/) · [Image to Layers](https://picsart.com/image-to-layers/)
 
 ## 5. Texte et typographie
 
-- [ ] Importer des polices personnelles
+- [x] Importer des polices personnelles (27 décembre 2026, test `ajouts texte`)
 - [ ] Générer des polices par IA
 - [ ] Créer des effets de texte 3D par IA
-- [ ] Générer des caractères Unicode décoratifs
+- [x] Générer des caractères Unicode décoratifs (27 décembre 2026, test `ajouts texte`)
 - [ ] Générer du texte artistique
 - [ ] Générer des slogans
 - [ ] Générer des légendes pour les réseaux sociaux
@@ -100,26 +100,26 @@ Références — [Éditeur de texte](https://picsart.com/text-editor/) · [Polic
 
 Art ouvre un clip, permet de sélectionner un début et une fin, de recadrer, de retourner horizontalement, de modifier la vitesse, d’ajouter un titre, d’extraire une image et d’exporter en MP4 ou WebM selon le navigateur.
 
-- [ ] Importer plusieurs vidéos dans un projet
-- [ ] Monter sur une timeline multipiste
-- [ ] Scinder une vidéo en plusieurs segments
-- [ ] Supprimer un passage au milieu d’un clip
-- [ ] Fusionner plusieurs vidéos
-- [ ] Réorganiser les séquences par glisser-déposer
-- [ ] Ajouter des transitions entre les clips
-- [ ] Lire une vidéo à l’envers
+- [x] Importer plusieurs vidéos dans un projet (27 décembre 2026, test `montage`)
+- [ ] **Partiel** — Monter sur une timeline multipiste. Textes, stickers, voix et musique ont leurs rangées ; il n’y a qu’une piste vidéo.
+- [x] Scinder une vidéo en plusieurs segments (27 décembre 2026, test `montage edition`)
+- [x] Supprimer un passage au milieu d’un clip (27 décembre 2026, test `montage edition`)
+- [x] Fusionner plusieurs vidéos (27 décembre 2026, test `montage sorties`)
+- [x] Réorganiser les séquences par glisser-déposer (27 décembre 2026, test `montage edition`)
+- [x] Ajouter des transitions entre les clips (27 décembre 2026, test `montage sorties`)
+- [x] Lire une vidéo à l’envers (27 décembre 2026, test `montage envers`)
 - [ ] Superposer des vidéos
-- [ ] Insérer des photos dans une vidéo
+- [x] Insérer des photos dans une vidéo (27 décembre 2026, test `couleurs`)
 - [ ] Créer des collages vidéo
-- [ ] Poser des stickers sur une vidéo
-- [ ] Animer le texte sur une vidéo importée
-- [ ] Placer plusieurs textes avec leurs propres horaires et durées
+- [x] Poser des stickers sur une vidéo (27 décembre 2026, test `montage couches`)
+- [x] Animer le texte sur une vidéo importée (27 décembre 2026, test `montage couches`)
+- [x] Placer plusieurs textes avec leurs propres horaires et durées (27 décembre 2026, test `montage couches`)
 - [ ] Utiliser des modèles vidéo personnalisables
-- [ ] Créer des diaporamas musicaux
-- [ ] Sauvegarder et rouvrir un montage vidéo
-- [ ] **Partiel** — Régler finement la vitesse au-delà des quatre valeurs proposées
+- [x] Créer des diaporamas musicaux (27 décembre 2026, test `ajouts diapo`)
+- [x] Sauvegarder et rouvrir un montage vidéo (27 décembre 2026, test `montage couches`)
+- [x] Régler finement la vitesse au-delà des quatre valeurs proposées (27 décembre 2026, vitesse de ×0,1 à ×4, test `montage envers`)
 - [ ] **Partiel** — Étendre les filtres et effets vidéo
-- [ ] **Partiel** — Choisir précisément le format et la résolution d’export
+- [x] Choisir précisément le format et la résolution d’export (27 décembre 2026, MP4 ou WebM, 480p à 1440p, 24 à 60 i/s, test `montage`)
 
 Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Video Studio](https://picsart.com/video-studio/) · [Video Maker](https://picsart.com/video-maker/)
 
@@ -152,12 +152,12 @@ Références — [Éditeur vidéo IA](https://picsart.com/ai-video-editor/) · [
 
 Art conserve ou coupe la piste d’origine et incruste des sous-titres importés en SRT ou VTT.
 
-- [ ] Importer sa propre musique
+- [x] Importer sa propre musique (27 décembre 2026, test `montage couches`)
 - [ ] Parcourir une bibliothèque musicale intégrée
-- [ ] Ajouter une voix off
-- [ ] Régler séparément le volume des pistes
-- [ ] Mixer plusieurs pistes audio
-- [ ] Extraire l’audio d’une vidéo
+- [x] Ajouter une voix off (27 décembre 2026, test `ajouts diapo`)
+- [x] Régler séparément le volume des pistes (27 décembre 2026, test `montage couches`)
+- [x] Mixer plusieurs pistes audio (27 décembre 2026, test `montage couches`)
+- [x] Extraire l’audio d’une vidéo (27 décembre 2026, test `ajouts son`)
 - [ ] Convertir un MP4 en MP3
 - [ ] Transcrire automatiquement la parole en sous-titres
 - [ ] Traduire automatiquement les sous-titres
@@ -180,7 +180,7 @@ Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Géné
 - [ ] Maquettes de produits
 - [ ] Simulation d’un visuel sur un t-shirt
 - [ ] Toile infinie
-- [ ] Saisie libre des dimensions exactes de la toile en pixels
+- [x] Saisie libre des dimensions exactes de la toile en pixels (27 décembre 2026, test `ajouts son`)
 - [ ] Déclinaison automatique d’un design en plusieurs variantes
 - [ ] **Partiel** — Collages libres avec compositions prédéfinies
 - [ ] **Partiel** — Modèles classés par usage, événement et tendance
@@ -219,13 +219,13 @@ Références — [Application Android](https://play.google.com/store/apps/detail
 
 Art applique déjà des réglages, des filtres, des formats et des filigranes à une série de photos, puis exporte un ZIP.
 
-- [ ] Détourer plusieurs photos automatiquement
-- [ ] Supprimer ou remplacer les arrière-plans en masse
+- [x] Détourer plusieurs photos automatiquement (27 décembre 2026, test `ajouts lot`)
+- [x] Supprimer ou remplacer les arrière-plans en masse (27 décembre 2026, test `ajouts lot`)
 - [ ] Générer des fonds par IA en série
 - [ ] Améliorer plusieurs photos par IA en une opération
-- [ ] Appliquer une rotation ou un retournement en masse
+- [x] Appliquer une rotation ou un retournement en masse (27 décembre 2026, test `ajouts lot`)
 - [ ] Mettre en scène plusieurs produits automatiquement
-- [ ] Décliner un visuel en plusieurs formats simultanément
+- [x] Décliner un visuel en plusieurs formats simultanément (27 décembre 2026, test `ajouts son`)
 
 Référence — [Batch Photo Editor](https://picsart.com/batch-photo-editor/)
 
@@ -234,16 +234,16 @@ Référence — [Batch Photo Editor](https://picsart.com/batch-photo-editor/)
 Art exporte déjà en JPEG, PNG et WebP avec une limite de poids facultative pour JPEG et WebP. Les conversions vidéo ci-dessous désignent des outils dédiés indépendants du choix automatique de format du navigateur.
 
 - [ ] Exporter un projet en PDF
-- [ ] JPG vers PDF
-- [ ] PNG vers PDF
-- [ ] PDF vers JPG
+- [x] JPG vers PDF (27 décembre 2026, test `ajouts pdf`)
+- [x] PNG vers PDF (27 décembre 2026, test `ajouts pdf`)
+- [x] PDF vers JPG (27 décembre 2026, test `ajouts pdf`)
 - [ ] Vectorisation PNG vers SVG
 - [ ] Conversion dédiée HEIC vers JPG
 - [ ] Conversion dédiée MOV vers MP4
 - [ ] Conversion dédiée MKV vers MP4
 - [ ] Conversion dédiée WebM vers MP4
-- [ ] Fusionner des PDF
-- [ ] Scinder des PDF
+- [x] Fusionner des PDF (27 décembre 2026, test `ajouts pdf`)
+- [x] Scinder des PDF (27 décembre 2026, test `ajouts pdf`)
 - [ ] Compresser des PDF
 - [ ] Convertir Word, Excel et PowerPoint vers PDF
 - [ ] Convertir un PDF en Word
@@ -341,8 +341,8 @@ Références — [Agents](https://picsart.com/ai-agents/) · [Collaboration dans
 |---|---|
 | Très bonne | Retouche photo classique, filtres et effets |
 | Bonne | Dessin, pinceaux, calques, composition, retouche du visage, détourage, suppression d’objets et collages |
-| Intermédiaire | Traitement par lot et typographie |
-| Basique ou limitée | Montage vidéo et bibliothèque de ressources |
-| Absente | Génération par prompt, IA vidéo, audio avancé, synchronisation cloud, communauté, agents et automatisation avancée |
+| Intermédiaire | Traitement par lot, typographie, montage vidéo, audio et PDF (mis à jour le 27 décembre) |
+| Basique ou limitée | Bibliothèque de ressources |
+| Absente | Génération par prompt, IA vidéo, synchronisation cloud, communauté, agents et automatisation avancée |
 
-Les plus grands écarts concernent l’IA générative, le montage vidéo, le catalogue de ressources, le cloud et la communauté. Ce bilan est une appréciation qualitative, sans score de parité.
+Les plus grands écarts concernent l’IA générative, le catalogue de ressources, le cloud et la communauté. Ce bilan est une appréciation qualitative, sans score de parité.

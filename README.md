@@ -20,6 +20,9 @@
 - Traitement par lot : même style, même format et même filigrane sur plusieurs photos, téléchargées en ZIP
 - Style copié d'un projet à l'autre, palette de couleurs tirée d'une photo
 - Photo d'identité 35 × 45 mm et planche 10 × 15 cm (conformité officielle non garantie)
+- Montage vidéo à plusieurs clips : coupes, transitions, textes et stickers minutés, musique, voix off, export MP4 ou WebM
+- PDF : photos vers PDF, PDF vers JPG, fusion et découpage
+- Fond vert, polices personnelles, caractères décoratifs, un visuel décliné en plusieurs formats
 - Calques, masques, modes de fusion, recadrage et perspective
 - Export JPEG, PNG ou WebP
 - Compte administrateur local, et connexion Google facultative réservée à une liste d'e-mails, le tout réglé dans un panel
@@ -30,7 +33,9 @@ Depuis un navigateur Android, le lien **Installer APK** télécharge Art. L’in
 
 ## Nouveaux outils
 
-- **Vidéo** ouvre un clip local. Règle le début et la fin, le format centré, le miroir, la vitesse, le son, les couleurs et le titre. Les fichiers SRT ou VTT importés sont incrustés dans la vidéo. L’export en temps réel produit un MP4 ou un WebM selon le navigateur. Garde la page visible jusqu’à la fin. Les montages vidéo ne sont pas sauvegardés comme projets. **Extraire la photo** ouvre l’image affichée dans l’éditeur.
+- **Montage** assemble vidéos et photos. Déplace la frise pour choisir l’instant, touche un clip pour le régler, garde le doigt dessus pour le déplacer, touche le bouton entre deux clips pour la transition. Textes et stickers se placent en les glissant sur l’aperçu. Tout est enregistré sur l’appareil, avec une copie des fichiers. L’export calcule chaque image : il peut prendre plus longtemps que la vidéo elle-même.
+- **Diaporama** crée un montage depuis des photos ; **Musique → Caler les photos dessus** répartit leur durée sur le morceau.
+- **Vidéo** ouvre un clip local. Règle le début et la fin, le format centré, le miroir, la vitesse, le son, les couleurs et le titre. Les fichiers SRT ou VTT importés sont incrustés dans la vidéo. L’export en temps réel produit un MP4 ou un WebM selon le navigateur. Garde la page visible jusqu’à la fin. Ce réglage rapide n’est pas sauvegardé : utilise **Montage** pour y revenir. **Extraire la photo** ouvre l’image affichée dans l’éditeur.
 - **Outils → Étendre IA** prolonge les bords sur un calque séparé avec MI-GAN. Fonctionne surtout sur les textures et paysages. Prévisualise avant de valider.
 - **Outils → Séparer** détache le sujet principal et reconstitue le fond sur une photo sans masque. Les zones cachées sont estimées, en particulier derrière les grands sujets.
 - **Exporter → Poids maximal** cherche la meilleure qualité JPEG ou WebP sous la limite en Ko, en conservant les dimensions choisies.
@@ -110,7 +115,7 @@ Tout se règle dans l'application, connecté en administrateur : Administration 
 - `auth/` : le service de connexion, en Go sans dépendance
 - `nginx.conf` : fichiers statiques, chacun servi après vérification de la session
 - `tools/` : compilation et outils de test
-- `test/` : parcours Playwright (Chromium dans `/usr/bin/chromium`) ; tests du service avec `go test ./...` dans `auth/`
+- `test/` : parcours Playwright (Chromium dans `/usr/bin/chromium`), par exemple `node test/montage.cjs couches` ou `node test/ajouts.cjs pdf` ; tests du service avec `go test ./...` dans `auth/`
 
 ## Crédits
 
@@ -118,6 +123,7 @@ Tout se règle dans l'application, connecté en administrateur : Administration 
 - [MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) (MIT) : effacement
 - [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD 3) : agrandissement
 - [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0) : visage et cheveux
+- [pdf-lib](https://pdf-lib.js.org) (MIT) et [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) : PDF
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT), [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT), [Phosphor](https://phosphoricons.com) (MIT), polices [Fontsource](https://fontsource.org) (OFL)
 - Photos d'exemple sur [Unsplash](https://unsplash.com) : Alexander Shustov, Roksolana Zasiadko, André Spieker, Alexey Topolyanskiy, Webvilla
 

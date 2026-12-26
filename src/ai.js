@@ -3,21 +3,22 @@ import { busy } from './ui.js';
 import { mkCanvas, resized, PROXY, MAX_SIDE, isTouch } from './state.js';
 let w, idle, n = 0; const wait = new Map();
 const kill = () => { w?.terminate(); w = null; };
-function call(op, args, label, transfer = []) {
+/** muet : rappel de progression à la place de la fenêtre d'attente (traitement par lot). */
+function call(op, args, label, transfer = [], muet) {
   clearTimeout(idle);
   if (!w) { w = new Worker('/ai.worker.js', { type: 'module' }); w.onerror = e => { for (const x of wait.values()) x.ko(new Error(e.message || 'Le module IA n’a pas pu démarrer.')); wait.clear(); kill(); };
-    w.onmessage = ({ data: d }) => { const x = wait.get(d.id); if (!x) return; if (d.ok) { wait.delete(d.id); x.ok(d.ok); } else if (d.err) { wait.delete(d.id); x.ko(new Error(d.err)); } else if ('load' in d) busy.set(`Téléchargement du modèle (une seule fois) · ${d.mb.toFixed(0)} Mo`, d.load); else if (d.p != null) busy.set(x.label, d.p); else if (d.stage) busy.set(x.label, null); }; }
+    w.onmessage = ({ data: d }) => { const x = wait.get(d.id); if (!x) return; if (d.ok) { wait.delete(d.id); x.ok(d.ok); } else if (d.err) { wait.delete(d.id); x.ko(new Error(d.err)); } else if (x.muet) { if ('load' in d) x.muet(`Téléchargement du modèle (une seule fois) · ${d.mb.toFixed(0)} Mo`); } else if ('load' in d) busy.set(`Téléchargement du modèle (une seule fois) · ${d.mb.toFixed(0)} Mo`, d.load); else if (d.p != null) busy.set(x.label, d.p); else if (d.stage) busy.set(x.label, null); }; }
   const id = ++n;
   return new Promise((ok, ko) => {
-    wait.set(id, { ok, ko, label }); busy.show(label, () => { wait.delete(id); kill(); ko(Object.assign(new Error('Annulé'), { cancelled: true })); });
+    wait.set(id, { ok, ko, label, muet }); if (!muet) busy.show(label, () => { wait.delete(id); kill(); ko(Object.assign(new Error('Annulé'), { cancelled: true })); });
     w.postMessage({ id, op, ...args }, transfer);
-  }).finally(() => { busy.hide(); idle = setTimeout(kill, 90000); });
+  }).finally(() => { if (!muet) busy.hide(); idle = setTimeout(kill, 90000); });
 }
 const px = (c, x = 0, y = 0, W = c.width, H = c.height) => c.getContext('2d', { willReadFrequently: true }).getImageData(x, y, W, H);
 /** Masque alpha du sujet (canvas noir transparent). */
-export async function cutout(src) {
+export async function cutout(src, muet) {
   const s = mkCanvas(1024, 1024), x = s.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1024, 1024); x.imageSmoothingQuality = 'high'; x.drawImage(resized(src, 2048), 0, 0, 1024, 1024);
-  const d = px(s).data, r = await call('cutout', { px: d }, 'Recherche du sujet…', [d.buffer]);
+  const d = px(s).data, r = await call('cutout', { px: d }, 'Recherche du sujet…', [d.buffer], muet);
   const im = new ImageData(1024, 1024); for (let i = 0; i < r.a.length; i++) im.data[i * 4 + 3] = r.a[i]; x.putImageData(im, 0, 0);
   const k = Math.min(1, PROXY / Math.max(src.width, src.height)), o = mkCanvas(src.width * k, src.height * k), y = o.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(s, 0, 0, o.width, o.height);
   o._weak = r.weak; return o;

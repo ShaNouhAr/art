@@ -92,21 +92,23 @@ export function colors(val, fn, o = {}) {
 
 /* ---------- messages et fenêtres ---------- */
 let toastT;
+/** Une fenêtre ouverte passe devant toute la page : les messages s'affichent dedans. */
+const devant = () => [...document.querySelectorAll('dialog[open]:not(.sort)')].at(-1) || document.body;
 export function toast(msg, act) {
-  let t = document.querySelector('.toast'); if (!t) document.body.append(t = h('.toast', { role: 'status' }));
+  const t = document.querySelector('.toast') || h('.toast', { role: 'status' }), ou = devant(); if (t.parentNode !== ou) ou.append(t);
   t.replaceChildren(h('span', {}, msg)); if (act) t.append(h('button', { type: 'button', onclick: () => { t.classList.remove('in'); act[1](); } }, act[0]));
   requestAnimationFrame(() => t.classList.add('in')); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('in'), act ? 8000 : 3200);
 }
 let bt;
 export const busy = {
-  show(msg, cancel) { this.hide(); bt = h('.busy', { role: 'alert' }, h('.bcard', {}, h('.bbar', {}, h('i')), h('p', {}, msg), h('small'), cancel && h('button.pill', { type: 'button', onclick: cancel }, 'Annuler'))); document.body.append(bt); },
+  show(msg, cancel) { this.hide(); bt = h('.busy', { role: 'alert' }, h('.bcard', {}, h('.bbar', {}, h('i')), h('p', {}, msg), h('small'), cancel && h('button.pill', { type: 'button', onclick: cancel }, 'Annuler'))); devant().append(bt); },
   set(msg, p) { if (!bt) return; if (msg) bt.querySelector('p').textContent = msg; const b = bt.querySelector('.bbar'); b.classList.toggle('det', p != null); if (p != null) b.firstChild.style.transform = `scaleX(${p})`; },
   hide() { bt?.remove(); bt = null; },
 };
 export function dialog(title, body, actions = []) {
   const d = h('dialog.dlg', { 'aria-label': title }, h('header', {}, h('h2', {}, title), btn('Fermer', 'ph:x', () => d.close(), 'ibtn')), h('.dbody', {}, body), actions.length > 0 && h('footer', {}, actions));
   // La fenêtre est fermée tout de suite ; seule son image reste le temps de disparaître.
-  d.addEventListener('close', () => { if (calme()) d.remove(); else { d.inert = true; d.setAttribute('aria-hidden', 'true'); d.classList.add('sort'); d.setAttribute('open', ''); setTimeout(() => d.remove(), 150); } d.onclosed?.(); }); d.addEventListener('click', e => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d;
+  d.addEventListener('close', () => { d.querySelectorAll(':scope>.toast,:scope>.busy').forEach(e => document.body.append(e)); if (calme()) d.remove(); else { d.inert = true; d.setAttribute('aria-hidden', 'true'); d.classList.add('sort'); d.setAttribute('open', ''); setTimeout(() => d.remove(), 150); } d.onclosed?.(); }); d.addEventListener('click', e => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d;
 }
 export function menu(anchor, items) {
   document.querySelector('.menu')?.remove();

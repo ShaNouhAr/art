@@ -61,20 +61,28 @@ const LIPS = ['#c4122f', '#8e1230', '#e0476b', '#ff6f61', '#b5535a', '#7a2f3a', 
 def({ id: 'portrait', label: 'Retouche', icon: 'ph:smiley', needs: 'image', async open(l0) {
   const src = bmp(l0.bmp); let F; try { F = await ai.faces(src); } catch (e) { console.error(e); return toast('Le module visage n’a pas pu démarrer : ' + e.message); }
   if (!F.length) { toast('Aucun visage trouvé : tu peux retoucher à la main.'); return openTool('heal'); }
-  const small = proxy(l0.bmp), st = Object.fromEntries(CTL.map(c => [c[0], 0])), A = src.width / src.height; st.lc = LIPS[0]; st.bc = '#e8707a'; st.ic = IRISC[0]; let M = masks(F, small.width, small.height), out = null, cmpOn = false;
+  const small = proxy(l0.bmp), st = Object.fromEntries(CTL.map(c => [c[0], 0])), A = src.width / src.height; st.lc = LIPS[0]; st.bc = '#e8707a'; st.ic = IRISC[0]; let out = null, cmpOn = false; const init = { ...st }, ST = F.map(() => ({ ...st })), caches = [new Map(), new Map()]; let qui = -1;
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
-  const go = (im, m) => { const u = { ...m, lc: rgb(st.lc), bc: rgb(st.bc), ic: rgb(st.ic) }; CTL.forEach(([k]) => u[k] = st[k]); let c = copy(run(im, [{ key: 'face', fs: FS, u }])); if (st.eyes || st.slim || st.nose || st.smile || st.lipsz) { const g = shapeField(F, st, A); c = copy(meshWarp(c, g.f, g.gw, g.gh)); } return c; };
-  let raf; const upd = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { out = go(small, M); render(); }); };
+  // Chaque visage garde ses réglages ; ceux qui ont les mêmes sont traités ensemble.
+  const forme = s => s.eyes || s.slim || s.nose || s.smile || s.lipsz, agit = s => CTL.some(([k]) => s[k]), range = () => { for (const i of qui < 0 ? ST.keys() : [qui]) ST[i] = { ...st }; };
+  const groupes = () => { const m = new Map(); ST.forEach((s, i) => { if (agit(s)) { const k = JSON.stringify(s); m.set(k, [...(m.get(k) || []), i]); } }); return [...m.values()]; };
+  const go = im => { const M = caches[im === src ? 1 : 0]; let c = im; for (const g of groupes()) { const s = ST[g[0]], G = g.map(i => F[i]), id = g.join(); if (!M.has(id)) { if (M.size > 8) M.clear(); M.set(id, masks(G, im.width, im.height)); } const u = { ...M.get(id), lc: rgb(s.lc), bc: rgb(s.bc), ic: rgb(s.ic) }; CTL.forEach(([k]) => u[k] = s[k]); c = copy(run(c, [{ key: 'face', fs: FS, u }])); }
+    // Les masques suivent les traits d'origine : les déformations passent donc en dernier.
+    return deforme(c); };
+  const deforme = c => { for (const g of groupes()) { const s = ST[g[0]]; if (!forme(s)) continue; const q = shapeField(g.map(i => F[i]), s, A); c = copy(meshWarp(c, q.f, q.gw, q.gh)); } return c; };
+  let raf; const upd = () => { cancelAnimationFrame(raf); range(); raf = requestAnimationFrame(() => { out = go(small); render(); }); };
   // L'aperçu remplace l'image du calque le temps de l'outil.
   const L = () => ed.doc.layers.find(x => x.id === l0.id);
   startTool({ title: F.length > 1 ? `Retouche · ${F.length} visages` : 'Retouche', onCompare: v => { cmpOn = v; }, stage: { paint(x) { if (!out || cmpOn) return; const m = bmpM(L()); x.save(); x.transform(m.a, m.b, m.c, m.d, m.e, m.f); x.drawImage(out, 0, 0, src.width, src.height); x.restore(); } },
     body(el) {
+      const qv = F.length > 1 && rail([-1, ...F.keys()].map(i => { const c = mkCanvas(92, 92), x = c.getContext('2d'); if (i < 0) { const k = Math.max(92 / small.width, 92 / small.height); x.drawImage(small, 46 - small.width * k / 2, 46 - small.height * k / 2, small.width * k, small.height * k); } else { const X = F[i].map(p => p.x * small.width), Y = F[i].map(p => p.y * small.height), x0 = Math.min(...X), y0 = Math.min(...Y), w = Math.max(Math.max(...X) - x0, Math.max(...Y) - y0) * 1.35, cx = (Math.max(...X) + x0) / 2, cy = (Math.max(...Y) + y0) / 2; x.drawImage(small, cx - w / 2, cy - w / 2, w, w, 0, 0, 92, 92); } const n = i < 0 ? 'Tous' : 'Visage ' + (i + 1); return h('button.card.vis', { type: 'button', class: i < 0 ? 'on' : '', 'aria-label': n, 'aria-pressed': String(i < 0), onclick: e => vise(i, e.currentTarget) }, c, h('span.lb', {}, n)); }), 'cards');
+      const vise = (i, el) => { qui = i; Object.assign(st, i < 0 ? (ST.every(s => JSON.stringify(s) === JSON.stringify(ST[0])) ? ST[0] : init) : ST[i]); [...qv.children].forEach(c => { c.classList.toggle('on', c === el); c.setAttribute('aria-pressed', String(c === el)); }); reveal(el); b.forEach(([c, e]) => e.classList.toggle('set', !!st[c[0]])); pick(cur); };
       let cur = CTL[0]; const extra = h('.pzone'), d = dial({ label: cur[1], min: 0, max: 100, value: 0, oninput: v => { st[cur[0]] = v / 100; b.find(q => q[0] === cur)[1].classList.toggle('set', !!v); upd(); } });
       const b = CTL.map(c => [c, round(c[1], c[2], () => pick(c))]);
       const pick = c => { cur = c; d.set(st[c[0]] * 100, { min: c[3] ? -100 : 0, max: 100, def: 0 }); d.querySelector('.dname').textContent = c[1]; b.forEach(([q, e]) => { e.classList.toggle('on', q === c); if (q === c) reveal(e); }); extra.replaceChildren(...(c[0] === 'lip' ? [colors(st.lc, v => { st.lc = v; if (!st.lip) { st.lip = .6; d.set(60); } upd(); }, { auto: LIPS })] : c[0] === 'iris' ? [colors(st.ic, v => { st.ic = v; if (!st.iris) { st.iris = .75; d.set(75); } upd(); }, { auto: IRISC })] : c[0] === 'blush' ? [colors(st.bc, v => { st.bc = v; if (!st.blush) { st.blush = .5; d.set(50); } upd(); }, { auto: ['#e8707a', '#f08a6a', '#c95b7b'] })] : [])); };
       const au = round('Auto', 'ph:magic-wand', () => { Object.assign(st, { sk: .45, tone: .25, eye: .35, teeth: .35 }); b.forEach(([c, e]) => e.classList.toggle('set', !!st[c[0]])); d.set(st[cur[0]] * 100); upd(); });
-      el.append(d, extra, rail([au, round('Boutons', 'ph:bandaids', () => openTool('heal')), ...b.map(q => q[1]), round('Cheveux', 'ph:hair-dryer', () => openTool('hair'))], 'opts')); pick(CTL[0]);
-    }, apply() { if (!CTL.some(([k]) => st[k])) return; const l = L(), c = go(src, src === small ? M : masks(F, src.width, src.height)); c._opaque = src._opaque; l.bmp = addBitmap(c, src._opaque); if (l.mask && (st.eyes || st.slim || st.nose || st.smile || st.lipsz)) { const g = shapeField(F, st, A); l.mask = addBitmap(copy(meshWarp(bmp(l.mask), g.f, g.gw, g.gh))); } } });
+      el.append(qv || '', d, extra, rail([au, round('Boutons', 'ph:bandaids', () => openTool('heal')), ...b.map(q => q[1]), round('Cheveux', 'ph:hair-dryer', () => openTool('hair'))], 'opts')); pick(CTL[0]);
+    }, apply() { if (!ST.some(agit)) return; const l = L(), c = go(src); c._opaque = src._opaque; l.bmp = addBitmap(c, src._opaque); if (l.mask && ST.some(forme)) l.mask = addBitmap(deforme(bmp(l.mask))); } });
 } });
 
 /* ---------- cheveux ---------- */

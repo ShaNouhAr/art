@@ -1,8 +1,8 @@
 // Banc de test : lance l'application dans Chromium et expose des aides.
 const {chromium}=require('playwright-core'),path=require('path'),fs=require('fs');const R=path.resolve(__dirname,'..');
-exports.run=async(fn,o={})=>{const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+exports.run=async(fn,o={})=>{const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist',...(o.args||[])]});
  const c=await b.newContext({viewport:o.desk?{width:1280,height:800}:{width:390,height:844},deviceScaleFactor:o.desk?1:2,hasTouch:!o.desk,isMobile:!o.desk,colorScheme:o.dark?'dark':'light',serviceWorkers:o.sw?'allow':'block',acceptDownloads:true});const p=await c.newPage(),errs=[];p.setDefaultTimeout(o.t||15000);
- p.on('pageerror',e=>errs.push('PAGE '+e.message.slice(0,300)));p.on('console',m=>{if(['error','warning'].includes(m.type())&&!/GPU stall|GL Driver|XNNPACK|swiftshader|Feedback manager|W0000|I0000|INFO:|OpenGL error checking/i.test(m.text()))errs.push(m.type()+' '+m.text().slice(0,300))});p.on('requestfailed',r=>errs.push('REQ '+r.url()+' '+r.failure()?.errorText));
+ p.on('pageerror',e=>errs.push('PAGE '+e.message.slice(0,300)));p.on('console',m=>{if(['error','warning'].includes(m.type())&&!/GPU stall|GL Driver|XNNPACK|swiftshader|Feedback manager|W0000|I0000|INFO:|OpenGL error checking/i.test(m.text()))errs.push(m.type()+' '+m.text().slice(0,300))});p.on('requestfailed',r=>r.url().startsWith('blob:')||errs.push('REQ '+r.url()+' '+r.failure()?.errorText));
  await p.goto(o.url||'http://127.0.0.1:'+(o.port||process.env.PORT||4173)+'/');const T={p,c,b,errs,ph:n=>path.join(R,'test/photos',n+'.jpg'),
   shot:n=>p.screenshot({path:path.join(R,'test/out',n+'.png')}),
   pick:async(sel,files)=>{const [f]=await Promise.all([p.waitForEvent('filechooser'),typeof sel==='string'?p.click(sel):sel()]);await f.setFiles(files)},

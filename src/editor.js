@@ -56,13 +56,13 @@ export async function openTool(id, arg) {
 const MAIN = ['@outils', 'fx', 'portrait', 'cutout', 'text', 'stickers', 'addphoto', 'brushes', 'border', 'texture', 'draw', 'flare', 'frame', 'bubble'];
 /** Tiroir « Outils » : tout ce qui n'est pas dans la barre. */
 const SHEET = [
-  ['Photo', ['crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'heal', 'hair', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
+  ['Photo', ['crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'fondvert', 'heal', 'hair', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
   ['Projet', ['replay', 'style', 'palette', 'anime', 'shapes', 'qr', 'expose', 'bg', 'format']],
 ];
 const CTX = {
-  image: ['replace', 'cutout', 'separate', 'mask', 'freecut', 'cropshape', 'adjust', 'looks', 'fx', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
+  image: ['replace', 'cutout', 'fondvert', 'separate', 'mask', 'freecut', 'cropshape', 'adjust', 'looks', 'fx', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
   slot: ['replace', 'swap', 'adjust', 'looks', 'fx', 'cutout', 'select', 'motion', 'disperse', 'erase', 'portrait', 'heal', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
-  text: ['edit', 'bubble', 'font', 'color', 'textstyle', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
+  text: ['edit', 'bubble', 'font', 'unicode', 'color', 'textstyle', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
   shape: ['shapefill', 'shapeline', 'shapes', 'anime', '|', 'shadow', 'blend'],
   flare: ['flare', 'blend', 'mask', 'anime'],
 };
