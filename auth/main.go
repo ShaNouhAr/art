@@ -324,6 +324,7 @@ func (s *service) echanger(r *http.Request, code, nonce, verif string) (string, 
 
 func (s *service) routes() http.Handler {
 	m := http.NewServeMux()
+	s.installerClub(m)
 	m.HandleFunc("GET /auth/google", s.versGoogle)
 	m.HandleFunc("GET /auth/retour", s.auRetour)
 	m.HandleFunc("GET /auth/etat", func(w http.ResponseWriter, r *http.Request) {

@@ -108,7 +108,18 @@ function gc() {
   usedBitmaps(ed.doc).forEach(b => used.add(b));
   for (const k of [...bitmaps.keys()]) if (!used.has(k)) bitmaps.delete(k);
 }
+/** Boîte englobante des calques, rotation comprise. */
+export function contenu(d) { let a = Infinity, b = Infinity, c = -Infinity, e = -Infinity; for (const l of d.layers) { if (l.hidden || l.tex) continue; const r = l.rot * Math.PI / 180, C = Math.abs(Math.cos(r)), S = Math.abs(Math.sin(r)), m = (l.size || 0) * .2, w = (l.w * C + l.h * S) / 2 + m, H = (l.w * S + l.h * C) / 2 + m; a = Math.min(a, l.x - w); b = Math.min(b, l.y - H); c = Math.max(c, l.x + w); e = Math.max(e, l.y + H); } return a < c ? { x: a, y: b, w: c - a, h: e - b } : null; }
+const LIM = 16000;
+/** Toile infinie : garde une marge libre autour du contenu. Rien ne bouge à l'écran. */
+export function etend(d, vue = true) {
+  const b = contenu(d); if (!b) return; const m = 1200, g = Math.ceil(Math.max(0, m - b.x)), t = Math.ceil(Math.max(0, m - b.y)), r = Math.ceil(Math.max(0, b.x + b.w + m - d.w)), q = Math.ceil(Math.max(0, b.y + b.h + m - d.h)); if (!(g + t + r + q)) return;
+  const G = Math.min(g, Math.max(0, LIM - d.w)), T = Math.min(t, Math.max(0, LIM - d.h)); d.w = Math.min(LIM, d.w + G + r); d.h = Math.min(LIM, d.h + T + q); d.ox = (d.ox || 0) + G; d.oy = (d.oy || 0) + T; if (G || T) for (const l of d.layers) if (!l.tex) { l.x += G; l.y += T; } for (const l of d.layers) if (l.tex) Object.assign(l, { x: d.w / 2, y: d.h / 2, w: d.w, h: d.h }); if (vue && ed.doc === d) { ed.view.x -= G * ed.view.k; ed.view.y -= T * ed.view.k; ed.view.auto = false; }
+}
+/** Document à exporter : une toile infinie est ramenée à son contenu, avec une petite marge. */
+export function utile(d) { const b = d.infini && contenu(d); if (!b) return d; const m = Math.min(b.w, b.h) * .04 + 10, o = clone(d); o.w = Math.round(b.w + m * 2); o.h = Math.round(b.h + m * 2); for (const l of o.layers) if (l.tex) Object.assign(l, { x: o.w / 2, y: o.h / 2, w: o.w, h: o.h }); else { l.x += m - b.x; l.y += m - b.y; } return o; }
 export function commit() {
+  if (ed.doc.infini) etend(ed.doc);
   ed.hist.length = ed.hi + 1;
   ed.hist.push(clone(ed.doc)); ed.hi++;
   gc(); ed.dirty = true;
@@ -116,7 +127,7 @@ export function commit() {
 }
 export function go(step) {
   const n = ed.hi + step; if (n < 0 || n >= ed.hist.length) return false;
-  ed.hi = n; ed.doc = clone(ed.hist[n]);
+  const av = ed.doc; ed.hi = n; ed.doc = clone(ed.hist[n]); ed.view.x += ((av.ox || 0) - (ed.doc.ox || 0)) * ed.view.k; ed.view.y += ((av.oy || 0) - (ed.doc.oy || 0)) * ed.view.k;
   if (!layer(ed.sel)) ed.sel = null;
   emit('select'); emit('history'); emit('doc'); emit('render'); scheduleSave();
   return true;
@@ -161,7 +172,7 @@ export function saveNow() {
       const b = await toBlob(c, c._opaque ? 'image/jpeg' : 'image/png', .96);
       await wait((await st('bitmaps', 'readwrite')).put(b, doc.id + '/' + k)); saved.add(c);
     }
-    const thumb = await toBlob(await thumbOf(doc), 'image/webp', .8);
+    const thumb = await toBlob(await thumbOf(utile(doc)), 'image/webp', .8);
     doc.modified = Date.now();
     await wait((await st('projects', 'readwrite')).put({ id: doc.id, name: doc.name, modified: doc.modified, w: doc.w, h: doc.h, doc, thumb }));
     const keep = new Set(imgs.map(x => doc.id + '/' + x[0]));
@@ -175,14 +186,18 @@ export async function listProjects() {
   const a = await wait((await st('projects')).getAll());
   return a.sort((x, y) => y.modified - x.modified);
 }
-export async function openProject(id) {
+/** Lit un projet et ses images sans l'ouvrir. */
+export async function lisProjet(id) {
   const p = await wait((await st('projects')).get(id)); if (!p) throw new Error('Projet introuvable.');
   for (const k of usedBitmaps(p.doc)) {
     const b = await wait((await st('bitmaps')).get(id + '/' + k));
     if (b) { const c = await fileToCanvas(b, 8192); c._opaque = b.type === 'image/jpeg'; saved.add(c); bitmaps.set(k, c); }
   }
-  loadDoc(p.doc);
+  return p.doc;
 }
+export async function openProject(id) { loadDoc(await lisProjet(id)); }
+/** Modifie la fiche d'un projet enregistré. */
+export async function etatProjet(id, f) { if (ed.doc?.id === id) { f(ed.doc); ed.hist.forEach(f); } const p = await wait((await st('projects')).get(id)); if (!p) return; f(p.doc); await wait((await st('projects', 'readwrite')).put(p)); }
 export async function deleteProject(id) {
   (await st('projects', 'readwrite')).delete(id);
   (await st('bitmaps', 'readwrite')).delete(IDBKeyRange.bound(id + '/', id + '/\uffff'));
@@ -195,7 +210,7 @@ export async function duplicateProject(id) {
   const p = await wait((await st('projects')).get(id)), nid = uid();
   for (const k of usedBitmaps(p.doc)) { const b = await wait((await st('bitmaps')).get(id + '/' + k)); if (b) await wait((await st('bitmaps', 'readwrite')).put(b, nid + '/' + k)); }
   p.id = p.doc.id = nid; p.name = p.doc.name = p.name + ' (copie)'; p.modified = Date.now();
-  await wait((await st('projects', 'readwrite')).put(p));
+  await wait((await st('projects', 'readwrite')).put(p)); return nid;
 }
 export const myStickers = async () => (await wait((await st('stickers')).getAll())).sort((a, b) => b.t - a.t);
 export const saveSticker = async c => { const blob = await toBlob(resized(c, 1400)); return wait((await st('stickers', 'readwrite')).put({ id: uid(), t: Date.now(), blob })); };

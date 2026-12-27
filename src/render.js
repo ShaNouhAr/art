@@ -74,17 +74,24 @@ export function paintOf(x, f, w, h) {
   const g = x.createLinearGradient(w / 2 - dx * R, h / 2 - dy * R, w / 2 + dx * R, h / 2 + dy * R);
   f.s.forEach((c, i) => g.addColorStop(i / (f.s.length - 1), c)); return g;
 }
+const ombre2 = (a, b, k) => { const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); }, ombre = (c, k) => ombre2(c, '#000000', k);
 function drawText(x, l, k) {
   const t = layoutText(l); x.scale(k, k);
-  if (l.bub) dessineBulle(x, l);
-  if (l.box) { x.fillStyle = paintOf(x, l.box.c, l.w, l.h); x.beginPath(); x.roundRect(0, 0, l.w, l.h, Math.min(l.w, l.h) / 2 * (l.box.r ?? .2)); x.fill(); }
+  if (l.bub && !l._nu) dessineBulle(x, l);
+  if (l.box && !l._nu) { x.fillStyle = paintOf(x, l.box.c, l.w, l.h); x.beginPath(); x.roundRect(0, 0, l.w, l.h, Math.min(l.w, l.h) / 2 * (l.box.r ?? .2)); x.fill(); }
   x.font = fontCss(l); x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
   const m = x.measureText('Hg'), asc = m.fontBoundingBoxAscent || l.size * .8, desc = m.fontBoundingBoxDescent || l.size * .2, ls = (l.ls || 0) * l.size;
   const fill = paintOf(x, l.fill, l.w, l.h);
   const passes = []; const seen = t.lines.map(s => [...s].length), cut = (s, i) => { if (l._n == null) return s; const n = l._n - seen.slice(0, i).reduce((a, b) => a + b, 0); return n <= 0 ? '' : [...s].slice(0, n).join(''); };
+  const R = l.relief; if (R?.d) {
+    // Relief : le texte est répété du fond vers l'avant, de plus en plus près de sa place.
+    const D = R.d * l.size, n = clamp(Math.ceil(D * k / 1.2), 2, 140), an = (R.a ?? 45) * Math.PI / 180, clair = R.c || '#7a0f3c', sombre = ombre(clair, .55);
+    for (let i = n; i > 0; i--) passes.push([l.hollow || l.stroke?.w ? 'strokeText' : 'fillText', ombre2(sombre, clair, 1 - i / n), Math.cos(an) * D * i / n, Math.sin(an) * D * i / n, 1 - (R.p || 0) * i / n]);
+  }
   if (l.stroke?.w) passes.push(['strokeText', l.stroke.c]);
   if (!l.hollow) passes.push(['fillText', fill]);
-  for (const [fn, col] of passes) {
+  for (const [fn, col, dx, dy, z] of passes) {
+    x.save(); if (z) { x.translate(l.w / 2 + dx, l.h / 2 + dy); x.scale(z, z); x.translate(-l.w / 2, -l.h / 2); }
     if (fn === 'strokeText') { x.strokeStyle = col; x.lineWidth = l.stroke.w * l.size * (l.hollow ? .5 : 1); } else x.fillStyle = col;
     t.lines.forEach((s0, i) => {
       const s = cut(s0, i); if (!s && s0) return;
@@ -102,8 +109,10 @@ function drawText(x, l, k) {
       const y = t.py + i * t.lh + (t.lh - asc - desc) / 2 + asc;
       if ('letterSpacing' in x || !ls) { spacing(x, ls); x[fn](s, t.px + ax, y); spacing(x, 0); }
       else { let p = t.px + ax; for (const ch of s) { x[fn](ch, p, y); p += x.measureText(ch).width + ls; } }
-    });
+    }); x.restore();
   }
+  // Biseau : un reflet en haut des lettres, une ombre en bas.
+  if (R?.b && !l.hollow) { const o = mkCanvas(x.canvas.width, x.canvas.height), y = o.getContext('2d'), T = x.getTransform(), e = l.size * .022 * R.b; for (const [col, s] of [['#ffffff', 1], ['#000000', -1]]) { const m = mkCanvas(o.width, o.height), z = m.getContext('2d'), nu = { ...l, relief: null, stroke: null, _nu: true, fill: '#000000' }; z.setTransform(T); z.scale(1 / k, 1 / k); drawText(z, nu, k); z.setTransform(1, 0, 0, 1, 0, 0); const c = copy(m); z.globalCompositeOperation = 'destination-out'; z.drawImage(c, e * k * s * .7, e * k * s); z.globalCompositeOperation = 'source-in'; z.fillStyle = col; z.fillRect(0, 0, o.width, o.height); y.globalAlpha = s > 0 ? .6 : .32; y.drawImage(m, 0, 0); } x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(o, 0, 0); x.restore(); }
 }
 
 /* ---------- formes ---------- */
@@ -112,7 +121,7 @@ export function shapePath(id, w, h, l) {
   const s = SHAPES[id]; if (!s) return new Path2D();
   if (s.f) return s.f(w, h, l);
   let p = pathCache.get(id); if (!p) pathCache.set(id, p = new Path2D(s.d));
-  const o = new Path2D(); o.addPath(p, new DOMMatrix().scale(w / 100, h / 100)); return o;
+  const o = new Path2D(); o.addPath(p, new DOMMatrix().scale(w / (s.vb || 100), h / (s.vb || 100))); return o;
 }
 function drawShape(x, l, k) {
   x.scale(k, k); const p = shapePath(l.shape, l.w, l.h, l), open = SHAPES[l.shape]?.open;
@@ -142,7 +151,7 @@ function contentOf(l, s, full) {
   else if (l.type === 'shape') drawShape(x, l, s);
   return c;
 }
-const padOf = l => (l.outline?.w || 0) * Math.min(l.w, l.h) + (l.type !== 'image' ? Math.max((l.stroke?.w || 0) * (l.size || Math.min(l.w, l.h)), 0) + (l.size || 0) * .35 + (l.bub ? bulleMarge(l) : 0) : 0);
+const padOf = l => (l.outline?.w || 0) * Math.min(l.w, l.h) + (l.type !== 'image' ? Math.max((l.stroke?.w || 0) * (l.size || Math.min(l.w, l.h)), 0) + (l.size || 0) * .35 + (l.bub ? bulleMarge(l) : 0) + (l.relief?.d || 0) * (l.size || 0) : 0);
 function tint(c, col) { const x = c.getContext('2d'); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = 'source-over'; return c; }
 
 export function renderLayer(l, s, full) {

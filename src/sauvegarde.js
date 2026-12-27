@@ -2,7 +2,7 @@
 import { h, pill, dialog, toast, pickFiles } from './ui.js';
 import { poids, telecharge } from './fichier.js';
 
-const BASES = [['art', ['projects', 'bitmaps', 'stickers']], ['art-plus', ['montages', 'medias', 'polices']]], REGL = ['palette', 'recentColors', 'recentStickers', 'styleCopie', 'marque'], MAGIE = 'ARTSAUV1';
+const BASES = [['art', ['projects', 'bitmaps', 'stickers']], ['art-plus', ['montages', 'medias', 'polices']]], REGL = ['palette', 'recentColors', 'recentStickers', 'styleCopie', 'marque', 'marques', 'marqueActive', 'recettes', 'artCampagnes'], MAGIE = 'ARTSAUV1';
 const ouvreB = n => new Promise((ok, ko) => { const r = indexedDB.open(n); r.onupgradeneeded = () => { r.transaction.abort(); ko(new Error('Rien à sauvegarder.')); }; r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }), attend = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
 /** Remplace les fichiers contenus dans une valeur par leur numéro dans la sauvegarde. */
 const range = (v, B) => v instanceof Blob ? (B.push(v), { $f: B.length - 1 }) : v instanceof ArrayBuffer ? (B.push(new Blob([v])), { $f: B.length - 1, b: 1 }) : ArrayBuffer.isView(v) ? (B.push(new Blob([v])), { $f: B.length - 1, b: 2 }) : Array.isArray(v) ? v.map(x => range(x, B)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, range(x, B)])) : v;

@@ -9,13 +9,14 @@ import { palette, encodeur } from './gif.js';
 import { vectorise } from './vecteur.js';
 import { zip } from './zip.js';
 
-const nomDe = f => propre(f.name.replace(/\.\w+$/, '')), s = n => n > 1 ? 's' : '', sec = v => v.toFixed(1).replace('.', ',') + ' s', S = L => L.map(([id, label]) => ({ id, label }));
+export const nomDe = f => propre(f.name.replace(/\.\w+$/, '')), s = n => n > 1 ? 's' : '', sec = v => v.toFixed(1).replace('.', ',') + ' s', S = L => L.map(([id, label]) => ({ id, label }));
 /** Fenêtre de travail : état, barre, bouton et arrêt propre à la fermeture. */
-function atelier(titre, corps, action, fait) {
+export function atelier(titre, corps, action, fait) {
   const info = h('p.meta', { role: 'status' }), bar = h('.bbar.det', { hidden: true }, h('i')), W = { ferme: false }; const go = pill(action, async () => { go.disabled = true; bar.hidden = false; const p = k => { bar.firstChild.style.transform = `scaleX(${k})`; }; p(0); try { await fait(p, () => W.ferme); } catch (e) { if (!W.ferme) { console.warn(e); info.textContent = e.message; } } bar.hidden = true; go.disabled = false; }, { cls: 'big solid', icon: 'ph:download-simple' });
   const d = dialog(titre, [corps, info, bar], [go]); d.onclosed = () => { W.ferme = true; W.fin?.(); }; return Object.assign(W, { d, info, go });
 }
-const ouvre = async f => { const m = await media(f, f.name, undefined, 'video'); m.son = decode(f).then(b => { m.buf = b; }); return m; }, libere = m => { if (!m) return; if (m.url) URL.revokeObjectURL(m.url); m._v?.removeAttribute('src'); };
+export const ouvre = async f => { const m = await media(f, f.name, undefined, 'video'); m.son = decode(f).then(b => { m.buf = b; }); return m; };
+export const libere = m => { if (!m) return; if (m.url) URL.revokeObjectURL(m.url); m._v?.removeAttribute('src'); };
 
 export async function versMp4() {
   const L = await pickFiles(true, 'video/*,.mkv,.avi,.mov,.webm,.ogv'); if (!L.length) return; if (!(await formats()).includes('mp4')) throw new Error('Ce navigateur ne sait pas écrire de MP4.'); const o = { court: 0, fps: 30, q: 1 };

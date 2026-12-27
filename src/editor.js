@@ -56,13 +56,13 @@ export async function openTool(id, arg) {
 const MAIN = ['@outils', 'fx', 'portrait', 'cutout', 'text', 'stickers', 'addphoto', 'brushes', 'border', 'texture', 'draw', 'flare', 'frame', 'bubble'];
 /** Tiroir « Outils » : tout ce qui n'est pas dans la barre. */
 const SHEET = [
-  ['Photo', ['ameliore', 'crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'fondvert', 'heal', 'hair', 'restaure', 'reference', 'accorde', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
-  ['Projet', ['replay', 'style', 'palette', 'marque', 'anime', 'shapes', 'qr', 'expose', 'bg', 'format']],
+  ['Photo', ['ameliore', 'crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'fondvert', 'heal', 'hair', 'restaure', 'colorise', 'grain', 'deflou', 'ombres', 'peinture', 'objets', 'reference', 'accorde', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
+  ['Projet', ['replay', 'style', 'palette', 'marque', 'anime', 'shapes', 'qr', 'expose', 'bg', 'format', 'variantes', 'infini']],
 ];
 const CTX = {
-  image: ['replace', 'cutout', 'fondvert', 'separate', 'mask', 'freecut', 'cropshape', 'ameliore', 'adjust', 'looks', 'fx', 'accorde', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'restaure', 'reference', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
+  image: ['replace', 'cutout', 'fondvert', 'separate', 'mask', 'freecut', 'cropshape', 'ameliore', 'adjust', 'looks', 'fx', 'accorde', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'restaure', 'colorise', 'grain', 'deflou', 'ombres', 'peinture', 'objets', 'reference', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
   slot: ['replace', 'swap', 'ameliore', 'adjust', 'looks', 'fx', 'cutout', 'select', 'motion', 'disperse', 'erase', 'portrait', 'heal', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
-  text: ['edit', 'bubble', 'font', 'unicode', 'color', 'textstyle', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
+  text: ['edit', 'bubble', 'font', 'unicode', 'color', 'textstyle', 'relief', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
   shape: ['shapefill', 'shapeline', 'shapes', 'anime', '|', 'shadow', 'blend'],
   flare: ['flare', 'blend', 'mask', 'anime'],
 };
@@ -81,7 +81,7 @@ function item(id) {
 function paintDock() {
   if (!ed.doc) return; const s = selected();
   const collage = ed.doc.collage && !s; let ids = s ? (s.slot ? (s.bmp ? CTX.slot : ['replace']) : s.flare ? CTX.flare : s.qr ? ['qr', 'cropshape', 'anime', '|', 'outline', 'shadow', 'blend', 'mysticker'] : CTX[s.type]) : collage ? ['layout', 'colstyle', 'format', 'bg', '|', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'addphoto', 'qr', '|', 'texture', 'flare', 'border', 'frame', 'anime', 'style', 'palette'] : MAIN;
-  if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'qr', '|', 'bg', 'format', 'texture', 'flare', 'border', 'frame', 'anime'];
+  if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'qr', '|', 'bg', 'format', 'variantes', 'infini', 'texture', 'flare', 'border', 'frame', 'anime'];
   const r = rail(ids.map(item)); ctxbar.replaceChildren();
   if (s) {
     const a = ed.doc.layers, i = a.indexOf(s);

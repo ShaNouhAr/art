@@ -29,6 +29,21 @@ export const FRAMES = [
   { id: 'arch', n: 'Arche', f: (x, w, h, u, s) => { const m = u * s, r = (w - m * 2) / 2, p = new Path2D(); p.rect(-2, -2, w + 4, h + 4); p.moveTo(m, h - m); p.lineTo(m, m + r); p.arc(w / 2, m + r, r, Math.PI, 0); p.lineTo(w - m, h - m); p.closePath(); x.fill(p, 'evenodd'); } },
   { id: 'oval', n: 'Ovale', f: (x, w, h, u, s) => { const m = u * s, p = new Path2D(); p.rect(-2, -2, w + 4, h + 4); p.ellipse(w / 2, h / 2, w / 2 - m, h / 2 - m, 0, 0, 7); x.fill(p, 'evenodd'); } },
   { id: 'window', n: 'Fenêtre', f: (x, w, h, u, s) => { const m = u * s; ring(x, w, h, m, 0, 0, m); const t = m * .55; x.fillRect(w / 2 - t / 2, 0, t, h); const n = Math.max(1, Math.round(h / (w / 2)) - 1); for (let i = 1; i <= n; i++) x.fillRect(0, h * i / (n + 1) - t / 2, w, t); } },
+  {id:'viseur4',n:'Viseur',f(x,w,h,u,s){
+    const m=u*s; x.lineWidth=m*.32;
+    for(const a of [1,-1])for(const b of [1,-1]){
+      x.save();x.translate(a<0?w:0,b<0?h:0);x.scale(a,b);x.beginPath();x.moveTo(m,u*.23);x.lineTo(m,m);x.lineTo(u*.23,m);x.stroke();x.restore();
+    }
+  }},
+  {id:'perles4',n:'Perles',f(x,w,h,u,s){
+    const m=Math.max(u*s,1); x.lineWidth=m*.65;x.lineCap='round';x.setLineDash([.1,m*1.35]);x.strokeRect(m,m,w-2*m,h-2*m);
+  }},
+  {id:'piste4',n:'Piste',f(x,w,h,u,s){
+    const m=u*s;for(const k of [.4,1,1.5]){x.lineWidth=m*(k===1?.36:.08);x.beginPath();x.roundRect(m*k,m*k,w-2*k*m,h-2*k*m,u*.1);x.stroke();}
+  }},
+  {id:'rubans4',n:'Rubans',f(x,w,h,u,s){
+    x.lineWidth=u*s;for(const [a,b] of [[0,0],[w,h]]){const z=a?-1:1;x.beginPath();x.moveTo(a+z*u*.25,b-z*u*.05);x.lineTo(a-z*u*.05,b+z*u*.25);x.stroke();}
+  }},
 ];
 export function drawFrame(x, d) {
   const f = FRAMES.find(f => f.id === d.frame.id); if (!f) return;

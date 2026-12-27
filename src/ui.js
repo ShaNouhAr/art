@@ -101,7 +101,8 @@ export function toast(msg, act) {
 }
 let bt;
 export const busy = {
-  show(msg, cancel) { this.hide(); bt = h('.busy', { role: 'alert' }, h('.bcard', {}, h('.bbar', {}, h('i')), h('p', {}, msg), h('small'), cancel && h('button.pill', { type: 'button', onclick: cancel }, 'Annuler'))); devant().append(bt); },
+  muet: false,
+  show(msg, cancel) { this.hide(); if (this.muet) return; bt = h('.busy', { role: 'alert' }, h('.bcard', {}, h('.bbar', {}, h('i')), h('p', {}, msg), h('small'), cancel && h('button.pill', { type: 'button', onclick: cancel }, 'Annuler'))); devant().append(bt); },
   set(msg, p) { if (!bt) return; if (msg) bt.querySelector('p').textContent = msg; const b = bt.querySelector('.bbar'); b.classList.toggle('det', p != null); if (p != null) b.firstChild.style.transform = `scaleX(${p})`; },
   hide() { bt?.remove(); bt = null; },
 };

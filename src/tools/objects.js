@@ -6,6 +6,7 @@ import { fitText, shapePath, bumpFonts, renderLayer, renderDoc, processed, layer
 import { render, setMoving, fit, scaleTo } from '../stage.js';
 import { cats } from './photo.js';
 import { SHAPES, CROPS } from '../shapes.js';
+import { MOTIFS, motif, dessine } from '../decors.js';
 import { FRAMES } from '../frames.js';
 import * as ai from '../ai.js';
 import { calme } from '../mouv.js';
@@ -80,12 +81,21 @@ def({ id: 'upscale', label: 'Agrandir', icon: 'ph:arrows-out', needs: 'image', o
 } });
 
 /* ---------- fond, cadre, format ---------- */
+/** Fond à motif : le dessin est gardé en image, ses réglages dans bg.motif pour pouvoir y revenir. */
+export function poseMotif(d, m) { const k = Math.min(1, 2400 / Math.max(d.w, d.h)); d.bg = { type: 'image', bmp: addBitmap(dessine(m.id, d.w * k, d.h * k, m.c, m.g || 1), true), motif: m }; }
+function choixMotif(z) {
+  const cs = [], ctl = h('.pzone'), met = m => { poseMotif(D(), m); cs.forEach(([id, b]) => { b.classList.toggle('on', id === m.id); b.setAttribute('aria-pressed', String(id === m.id)); }); refresh(); };
+  const regle = () => { const m = D().bg.motif; if (!m) return ctl.replaceChildren(h('p.hint', {}, 'Choisis un motif.')); const d = motif(m.id); let i = 0; const C = () => d.c.map((c, j) => D().bg.motif.c?.[j] || c), box = h('div'), vue = () => box.replaceChildren(colors(C()[i], c => { const a = C(); a[i] = c; met({ ...D().bg.motif, c: a }); }, { auto: palette() })); vue();
+    ctl.replaceChildren(dial({ label: 'Taille du motif', min: 30, max: 300, def: 100, value: (m.g || 1) * 100, unit: ' %', onchange: v => met({ ...D().bg.motif, g: v / 100 }) }), h('.row.center', {}, seg(d.c.map((c, j) => ({ id: j, label: j ? 'Couleur ' + (j + 1) : 'Fond' })), 0, v => { i = v; vue(); })), box); };
+  MOTIFS.forEach(m => { const b = h('button.card', { type: 'button', 'aria-label': m.n, 'aria-pressed': 'false', onclick: () => { met({ id: m.id }); regle(); reveal(b); } }, dessine(m.id, 132, 132), h('span.lb', {}, m.n)); cs.push([m.id, b]); }); const m0 = D().bg.motif; if (m0) cs.forEach(([id, b]) => b.classList.toggle('on', id === m0.id)); regle(); z.append(ctl, rail(cs.map(c => c[1]), 'cards'));
+}
 def({ id: 'bg', label: 'Fond', icon: 'ph:paint-bucket', open() {
-  startTool({ title: 'Fond', body(el) { const z = h('.pzone'), b = D().bg, t0 = b.type === 'image' ? 'image' : b.type === 'none' ? 'none' : 'color';
+  startTool({ title: 'Fond', body(el) { const z = h('.pzone'), b = D().bg, t0 = b.motif ? 'motif' : b.type === 'image' ? 'image' : b.type === 'none' ? 'none' : 'color';
     const show = t => { z.replaceChildren(); if (t === 'color') { const p = c => { D().bg = typeof c === 'string' ? { type: 'color', c } : { type: 'grad', g: c }; refresh(); ang.hidden = typeof c === 'string'; }, ang = dial({ label: 'Angle du dégradé', min: 0, max: 360, def: 160, value: D().bg.g?.a ?? 160, unit: '°', oninput: v => { if (D().bg.g) { D().bg.g = { ...D().bg.g, a: v }; refresh(); } } }); ang.hidden = D().bg.type !== 'grad'; z.append(colors(D().bg.c || D().bg.g || null, p, { grads: true, auto: palette() }), ang); }
       if (t === 'image') { const im = target() || D().layers.find(l => l.bmp); const bl = dial({ label: 'Flou', min: 0, max: 40, def: 0, value: D().bg.blur || 0, oninput: v => { if (D().bg.type === 'image') { D().bg.blur = v; refresh(); } } }); z.append(h('.row.center', {}, im && pill('Photo floutée', () => { D().bg = { type: 'image', bmp: im.bmp, blur: 18 }; bl.set(18); refresh(); }), pill('Choisir une image', async () => { const [f] = await pickFiles(false); if (f) { const c = await fileToCanvas(f).catch(e => toast(e.message)); if (c) { D().bg = { type: 'image', bmp: addBitmap(c, c._opaque), blur: bl.get() }; refresh(); } } }, { icon: 'ph:image' })), bl); }
+      if (t === 'motif') choixMotif(z);
       if (t === 'none') { D().bg = { type: 'none' }; refresh(); } };
-    el.append(h('.row.center', {}, seg([{ id: 'color', label: 'Couleur' }, { id: 'image', label: 'Image' }, { id: 'none', label: 'Transparent' }], t0, show)), z); const b0 = clone(D().bg); show(t0); D().bg = b0;
+    el.append(h('.row.center', {}, seg([{ id: 'color', label: 'Couleur' }, { id: 'motif', label: 'Motif' }, { id: 'image', label: 'Image' }, { id: 'none', label: 'Transparent' }], t0, show)), z); const b0 = clone(D().bg); show(t0); D().bg = b0;
     const bl = baseLayer(); if (bl?.base && !bl.mask && Math.abs(bl.w - D().w) < 2) el.append(h('p.hint', {}, 'La photo couvre tout : détoure-la ou change le format pour voir le fond.')); } });
 } });
 /** Couleurs dominantes de la première photo. */
@@ -99,7 +109,8 @@ def({ id: 'frame', label: 'Cadre', icon: 'ph:frame-corners', dot: () => !!ed.doc
     ctl.append(sz, colors(D().frame?.c || '#ffffff', c => { col = c; if (D().frame) { D().frame.c = c; refresh(); } }, { auto: palette() })); ctl.hidden = !D().frame; el.append(ctl, rail([null, ...FRAMES].map(mk), 'cards')); mark();
   } });
 } });
-export const FORMATS = [['Carré', 1080, 1080], ['Publication 4:5', 1080, 1350], ['Story', 1080, 1920], ['Paysage', 1920, 1080], ['Miniature vidéo', 1280, 720], ['Affiche A4', 2480, 3508], ['Bannière', 1500, 500], ['Photo 3:2', 2400, 1600], ['Carte postale', 1748, 1240], ['Fond d’écran', 1290, 2796]];
+export const FORMATS = [['Carré', 1080, 1080], ['Publication 4:5', 1080, 1350], ['Story', 1080, 1920], ['Paysage', 1920, 1080], ['Miniature vidéo', 1280, 720], ['Affiche A4', 2480, 3508], ['Bannière', 1500, 500], ['Photo 3:2', 2400, 1600], ['Carte postale', 1748, 1240], ['Fond d’écran', 1290, 2796],
+  ['Épingle Pinterest',1000,1500],['Bannière LinkedIn',1584,396],['Couverture Facebook',1640,624],['Bannière YouTube',2560,1440],['Profil carré',800,800],['En-tête Twitch',1200,480],['Post horizontal',1200,630],['Carrousel 3:4',1080,1440]];
 export function formatThumb(w, H) { const k = 34 / Math.max(w, H); return h('i.fmt', { style: { width: Math.max(8, w * k) + 'px', height: Math.max(8, H * k) + 'px' } }); }
 def({ id: 'format', label: 'Format', icon: 'ph:resize', open() {
   const w0 = D().w, h0 = D().h; startTool({ title: 'Format', compare: false, body(el) {
@@ -120,7 +131,21 @@ export function newText(o = {}) { const l = newLayer('text', { text: 'Ton texte'
 function editText(l, isNew, before) {
   const L = find(l); startTool({ title: 'Texte', before, compare: false, stage: { lockSel: true }, body(el) {
     const ta = h('textarea', { rows: 2, value: isNew ? '' : l.text, placeholder: 'Écris ici', 'aria-label': 'Texte', oninput: () => { const t = L(); t.text = ta.value || ' '; if (!t.wrap && t.w > D().w * .92 && !t.curve) t.wrap = D().w * .84; fitText(t); refresh(); } });
-    el.append(ta, isNew ? styles(L) : ''); if (isNew) { L().text = ' '; } requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
+    const traduit = async sens => {
+      const origine = ta.value;
+      if (!origine.trim()) return toast('Écris un texte à traduire.');
+      try {
+        const lignes = await ai.traduis(origine.split('\n'), sens);
+        if (!ta.isConnected || ta.value !== origine) return;
+        ta.value = lignes.join('\n');
+        ta.dispatchEvent(new Event('input'));
+      } catch (e) { if (!e.cancelled) toast('Traduction impossible. Vérifie le chargement du modèle.'); }
+    };
+    const traduire = pill('Traduire', () => menu(traduire, [
+      ['Français → anglais', 'ph:translate', () => traduit('fr-en')],
+      ['Anglais → français', 'ph:translate', () => traduit('en-fr')],
+    ]), { icon: 'ph:translate' });
+    el.append(ta, h('.row', {}, traduire), isNew ? styles(L) : ''); if (isNew) { L().text = ' '; } requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
   }, apply() { const t = L(); if (!t.text.trim()) { D().layers = D().layers.filter(x => x.id !== t.id); ed.sel = null; } }, done: () => window.scrollTo(0, 0) });
 }
 def({ id: 'text', label: 'Texte', icon: 'ph:text-t', open() { editNew(newText({ fill: autoInk() })); } });
@@ -175,7 +200,10 @@ def({ id: 'stickers', label: 'Stickers', icon: 'ph:sticker', open: () => choisir
 /** Catalogue de stickers : pose(svg, nom) pour ceux d'Art, perso(blob) pour ceux de l'utilisateur. */
 export async function choisirSticker(pose, perso) {
   const grid = h('.grid.stk'), q = h('input.search', { type: 'search', placeholder: 'Chercher un sticker', 'aria-label': 'Chercher un sticker', oninput: () => paint() }); let cat = 0; const names = ['Les miens', 'Récents'];
-  const tabs = h('.tabsbox'), d = dialog('Stickers', [q, tabs, grid]); d.classList.add('tall');
+  const tabs = h('.tabsbox'), d = dialog('Stickers', [q, perso && pill('Ressources du Club', async () => {
+    const { club } = await import('../club.js');
+    club({selection: async ([f]) => { d.close(); await perso(f); }});
+  }), tabs, grid]); d.classList.add('tall');
   try { packs ||= await fetch('/stickers/index.json').then(r => { if (!r.ok) throw 0; return r.json(); }); } catch { grid.replaceChildren(h('p.empty', {}, 'Les stickers ne sont pas encore téléchargés : reconnecte-toi une fois.')); packs = null; return; }
   const all = packs.cats.map(c => c.n); cat = 2; tabs.append(cats([...names, ...all], cat, i => { cat = i; q.value = ''; paint(); }));
   const add = async (s, src) => { d.close(); try { const body = src || (await pack(s.c))[s.id]; await pose(body, s.l); localStorage.recentStickers = JSON.stringify([s.id, ...recents().filter(x => x !== s.id)].slice(0, 40)); } catch (e) { console.error(e); toast('Ce sticker n’a pas pu être chargé.'); } };

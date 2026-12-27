@@ -15,6 +15,15 @@ node_modules/
 /static/mp/
 /static/mp3/
 /static/heic/
+/static/voix/
+/static/word/
+# Gros modèles : tools/modeles.sh les récupère
+/static/models/couleur.onnx
+/static/models/flou.onnx
+/static/models/voix-fr.onnx
+/static/models/whisper-base/
+/static/models/opus-mt-*/
+/static/models/florence/
 /static/ort/
 /static/pdf/
 /static/stickers/
@@ -28,3 +37,4 @@ node_modules/
 /android/res/drawable-nodpi/art.png
 *.p12
 *.jks
+/src/symboles.gen.js

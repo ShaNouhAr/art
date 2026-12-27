@@ -1,19 +1,22 @@
 // Appels aux modèles, avec progression et annulation.
 import { busy } from './ui.js';
 import { mkCanvas, resized, PROXY, MAX_SIDE, isTouch } from './state.js';
+function atelier(url) {
 let w, idle, n = 0; const wait = new Map();
 const kill = () => { w?.terminate(); w = null; };
 /** muet : rappel de progression à la place de la fenêtre d'attente (traitement par lot). */
-function call(op, args, label, transfer = [], muet) {
+return function call(op, args, label, transfer = [], muet) {
   clearTimeout(idle);
-  if (!w) { w = new Worker('/ai.worker.js', { type: 'module' }); w.onerror = e => { for (const x of wait.values()) x.ko(new Error(e.message || 'Le module IA n’a pas pu démarrer.')); wait.clear(); kill(); };
+  if (!w) { w = new Worker(url, { type: 'module' }); w.onerror = e => { for (const x of wait.values()) x.ko(new Error(e.message || 'Le module IA n’a pas pu démarrer.')); wait.clear(); kill(); };
     w.onmessage = ({ data: d }) => { const x = wait.get(d.id); if (!x) return; if (d.ok) { wait.delete(d.id); x.ok(d.ok); } else if (d.err) { wait.delete(d.id); x.ko(new Error(d.err)); } else if (x.muet) { if ('load' in d) x.muet(`Téléchargement du modèle (une seule fois) · ${d.mb.toFixed(0)} Mo`); } else if ('load' in d) busy.set(`Téléchargement du modèle (une seule fois) · ${d.mb.toFixed(0)} Mo`, d.load); else if (d.p != null) busy.set(x.label, d.p); else if (d.stage) busy.set(x.label, null); }; }
   const id = ++n;
   return new Promise((ok, ko) => {
     wait.set(id, { ok, ko, label, muet }); if (!muet) busy.show(label, () => { wait.delete(id); kill(); ko(Object.assign(new Error('Annulé'), { cancelled: true })); });
     w.postMessage({ id, op, ...args }, transfer);
   }).finally(() => { if (!muet) busy.hide(); idle = setTimeout(kill, 90000); });
+};
 }
+const call = atelier('/ai.worker.js'), parole = atelier('/parole.worker.js');
 const px = (c, x = 0, y = 0, W = c.width, H = c.height) => c.getContext('2d', { willReadFrequently: true }).getImageData(x, y, W, H);
 /** Masque alpha du sujet (canvas noir transparent). */
 export async function cutout(src, muet) {
@@ -108,4 +111,36 @@ export function visagesVite(src, tuile) {
   if (!faceL) return []; const W = src.width, H = src.height, w = W * .6, h = H * .6, Q = [[0, 0, W, H], [0, 0, w, h], [W - w, 0, w, h], [0, H - h, w, h], [W - w, H - h, w, h]], out = [];
   for (const [x, y, a, b] of tuile < 0 ? Q : tuile ? [Q[0], Q[tuile]] : [Q[0]]) { const q = Math.min(1, 640 / Math.max(a, b)), c = mkCanvas(a * q, b * q); c.getContext('2d').drawImage(src, x, y, a, b, 0, 0, c.width, c.height); for (const f of faceL.detect(c).faceLandmarks) { const z = cadreVisage(f, x, y, a, b); z.x /= W; z.y /= H; z.w /= W; z.h /= W; if (!out.some(o => Math.hypot(o.x - z.x, o.y - z.y) < Math.max(o.w, z.w) * .5)) out.push(z); } }
   return out;
+}
+
+/* ---------- parole ---------- */
+/** Son mono à 16 kHz attendu par la transcription. */
+async function mono16(buf) { const o = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * 16000)), 16000), s = o.createBufferSource(); s.buffer = buf; s.connect(o.destination); s.start(); return (await o.startRendering()).getChannelData(0); }
+export async function transcris(buf, langue) { const son = await mono16(buf); return (await parole('transcris', { son, langue }, 'Écoute de la voix…', [son.buffer])).L; }
+/** sens : 'fr-en' ou 'en-fr'. */
+export const traduis = async (L, sens) => (await parole('traduis', { L, sens }, 'Traduction…')).L;
+export async function parle(txt, qui, vite) { const { son, hz } = await parole('parle', { txt, qui, vite }, 'Lecture du texte…'), b = new AudioBuffer({ length: son.length, sampleRate: hz, numberOfChannels: 1 }); b.copyToChannel(son, 0); return b; }
+
+/** Description d'une image, en anglais. */
+export async function decrit(src) { const c = resized(src, 768), d = px(c).data; return (await parole('decrit', { px: d, w: c.width, h: c.height }, 'Description…', [d.buffer])).txt; }
+
+/* ---------- photo ---------- */
+/** Couleurs proposées pour une image en noir et blanc : canvas de la taille de l'image, à fondre sur l'original. */
+export async function colorise(src) {
+  const N = 512, s = mkCanvas(N, N), x = s.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(resized(src, 1024), 0, 0, N, N); const d = px(s).data, r = await call('colorise', { px: d }, 'Mise en couleur…', [d.buffer]);
+  // Les teintes viennent du modèle, en petit ; la lumière reste celle de la photo, en grand.
+  const big = resized(src, PROXY), W = big.width, H = big.height, t = mkCanvas(N, N); t.getContext('2d').putImageData(new ImageData(r.px, N, N), 0, 0); return t;
+}
+const morceaux = async (op, src, label, args = {}) => { const d = px(src).data, r = await call(op, { px: d, w: src.width, h: src.height, ...args }, label, [d.buffer]), o = mkCanvas(src.width, src.height); o.getContext('2d').putImageData(new ImageData(r.px, src.width, src.height), 0, 0); if (!src._opaque) { const x = o.getContext('2d'); x.globalCompositeOperation = 'destination-in'; x.drawImage(src, 0, 0); } o._opaque = src._opaque; return o; };
+export const debruite = (src, force) => morceaux('debruite', src, 'Réduction du grain…', { force });
+export const deflou = src => morceaux('deflou', src, 'Correction du flou…');
+/** Repeint src avec les couleurs et la matière de modele ; k : 0 à 1. */
+export async function style(src, modele, k, cote = 1024) {
+  const seize = (c, m) => { const s = resized(c, m), o = mkCanvas(Math.max(64, Math.round(s.width / 8) * 8), Math.max(64, Math.round(s.height / 8) * 8)), x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.drawImage(s, 0, 0, o.width, o.height); return o; }, a = seize(src, cote), b = seize(modele, 512), da = px(a).data, db = px(b).data;
+  const r = await call('style', { px: da, w: a.width, h: a.height, st: db, sw: b.width, sh: b.height, k }, 'Peinture en cours…', [da.buffer, db.buffer]), o = mkCanvas(a.width, a.height); o.getContext('2d').putImageData(new ImageData(r.px, o.width, o.height), 0, 0); return o;
+}
+/** Prépare une photo pour en sortir des objets au doigt. Rend toucher(points) → masque alpha 256 de côté au plus. */
+export async function objets(src) {
+  const k = 1024 / Math.max(src.width, src.height), w = Math.round(src.width * k), h = Math.round(src.height * k), c = mkCanvas(w, h); c.getContext('2d').drawImage(resized(src, 2048), 0, 0, w, h); const d = px(c).data, jeton = Math.random(); await call('samVoit', { px: d, w, h, jeton }, 'Lecture de la photo…', [d.buffer]);
+  return async P => { const r = await call('samTouche', { P: P.map(p => [p.x * w, p.y * h, p.plus ? 1 : 0]), w, h, jeton }, 'Repérage…', [], () => {}), o = mkCanvas(r.w, r.h), im = new ImageData(r.w, r.h); for (let i = 0; i < r.a.length; i++) im.data[i * 4 + 3] = r.a[i]; o.getContext('2d').putImageData(im, 0, 0); return o; };
 }

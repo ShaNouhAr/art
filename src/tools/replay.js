@@ -101,3 +101,25 @@ def({ id: 'replay', label: 'Replay', icon: 'ph:play-circle', needs: 'image', asy
   let file = new Promise(r => setTimeout(r, 60));
   startTool({ title: 'Replay', body(el) { el.append(box, cartes); peint(); montre(); }, done: () => { mort = true; fit(); }, async apply() { if (!cur) return; tour++; await joue(false); } });
 } });
+
+// Seules les étapes sans médias personnels peuvent circuler dans le Club.
+export const replaysLocaux = liste;
+export function partageReplay(steps) {
+  const num = v => Object.fromEntries(Object.entries(v||{}).filter(([k,x])=>/^[a-z][a-z0-9_]{0,20}$/i.test(k)&&typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=100));
+  if(!Array.isArray(steps))return [];
+  return steps.slice(0,40).flatMap(e=>{
+    const v=e?.v;
+    if(e?.k==='cut')return [{k:'cut',n:'Détourage'}];
+    if(e?.k==='adj'&&Object.keys(num(v)).length)return [{k:'adj',n:'Réglages',v:num(v)}];
+    const f=(e?.k==='lut'?LOOKS:e?.k==='fx'?FX:[]).find(x=>x.id===v?.id);
+    if(f)return [{k:e.k,n:f.n,v:{id:f.id,a:Math.min(1,Math.max(0,Number(v.a??1)||0)),p:num(v.p)}}];
+    if(e?.k==='frame'&&FRAMES.some(x=>x.id===v?.id))return [{k:'frame',n:'Cadre',v:{id:v.id,c:/^#[0-9a-f]{6}$/i.test(v.c)?v.c:'#ffffff',s:Math.min(.2,Math.max(.01,Number(v.s)||.05))}}];
+    return [];
+  });
+}
+export async function importeReplay(n,s){
+  const steps=partageReplay(s);if(!steps.length)throw Error('Aucune étape compatible.');
+  const c=mkCanvas(132,132),x=c.getContext('2d');x.fillStyle='#372752';x.fillRect(0,0,132,132);x.fillStyle='#ffda78';x.font='bold 54px sans-serif';x.fillText('▶',43,84);
+  const thumb=await toBlob(c);
+  await wait((await st('readwrite')).put({id:uid(),n,t:Date.now(),steps,thumb}));
+}

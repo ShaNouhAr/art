@@ -4,6 +4,7 @@ import { h, icon, btn, pill, round, rail, dial, seg, colors, dialog, toast, pick
 import { choisirSticker, loadFont } from './tools/objects.js';
 import { FONTS } from './fonts.js';
 import { cale, plan, dims, dureeClip, tempsSource, tempsBoucle, cites, actif, boite, lecteur, exporte, formats, debitDe, prepare, pretsSons, oublie, GRILLES, TRANS, ANIMT, FILTRES } from './moteur.js';
+import { parole } from './parole.js';
 import { decode, morceau, wav, mp3, VOIX } from './son.js';
 import { MUSIQUES, BRUITS, musique, bruitage } from './musiques.js';
 import { EFFETS, pretTraits, traiteImage } from './clipfx.js';
@@ -50,7 +51,16 @@ export async function nouveauMontage(apres) { const f = await pickFiles(true, 'v
 export async function diaporama(apres) { const f = await pickFiles(true); if (f.length) return ouvre(neuf({ name: 'Diaporama', ratio: 16 / 9 }), f, apres, true); }
 /** Choix d'un modèle, puis des photos et vidéos qui le remplissent. */
 export function depuisModele(apres) {
-  const d = dialog('Modèles de montage', [h('p.hint', {}, 'Choisis un modèle, puis tes photos et vidéos. Tout reste modifiable ensuite.'), h('.acts.cr.modm', {}, MODELES.map(M => h('button.act', { type: 'button', onclick: async () => { const f = await pickFiles(true, 'video/*,image/*'); if (!f.length) return; d.close(); ouvre(neuf({ name: M.n, ratio: M.ratio }), f, apres, null, M).catch(e => toast(e.message)); } }, icon(M.ic), h('span', {}, h('b', {}, M.n), h('small', {}, M.d)))))]); d.classList.add('cr');
+  const d = dialog('Modèles de montage', [h('p.hint', {}, 'Choisis un modèle, puis tes photos et vidéos. Tout reste modifiable ensuite.'), h('.acts.cr.modm', {}, MODELES.map(M => h('button.act', { type: 'button', onclick: async () => { if(M.champs){
+      const champs=M.champs.map((nom,i)=>h('input.search',{'aria-label':nom,placeholder:M.textes[i].txt,maxLength:42}));
+      const q=dialog(M.n,[h('p.hint',{},M.d+'. Les médias sont repris dans leur ordre de sélection. Les champs vides gardent le texte proposé.'),...champs.map((el,i)=>h('label.libelle',{},M.champs[i],el))],[pill('Choisir les médias',async()=>{
+        const f=await pickFiles(true,'video/*,image/*');if(!f.length)return;
+        const textes=M.textes.map((t,i)=>({...t,txt:champs[i].value.trim()||t.txt}));
+        q.close();d.close();
+        ouvre(neuf({name:textes[0].txt,ratio:M.ratio}),f,apres,null,{...M,textes,max:Math.max(f.length,M.max)}).catch(e=>toast(e.message));
+      },{cls:'solid'})]);return;
+    }
+    const f = await pickFiles(true, 'video/*,image/*'); if (!f.length) return; d.close(); ouvre(neuf({ name: M.n, ratio: M.ratio }), f, apres, null, M).catch(e => toast(e.message)); } }, icon(M.ic), h('span', {}, h('b', {}, M.n), h('small', {}, M.d)))))]); d.classList.add('cr');
 }
 export async function ouvreMontage(id, apres) { const m = await lire('montages', id); if (!m) throw new Error('Montage introuvable.'); return ouvre(m.p, null, apres); }
 
@@ -151,6 +161,15 @@ async function ouvre(p, fichiers, apres, diapo, modele) {
     const c2 = { ...copieClip(e.c), tr: null }; if (e.c.cases) { c2.cases.forEach(k => { if (k.dur) k.a = tempsBoucle(k, s); }); c2.b = e.c.b - s; c2.a = 0; e.c.b = s; } else if (e.c.inv) { e.c.a = s; c2.b = s; } else { e.c.b = s; c2.a = s; } p.clips.splice(p.clips.indexOf(e.c) + 1, 0, c2); sel = { k: 'clip', id: c2.id }; maj(); panneau(); toast('Clip scindé.');
   }
   const montreSource = (c, s) => { const e = L.plan.L.find(e => e.c.id === c.id); if (!e) return; L.va(clamp(e.t + (c.inv ? c.b - s : s - c.a) / c.v, e.t + (e.tr || 0), e.t + e.d - .02)); affiche(L.t); };
+  const vocal = (mode, pose) => parole(mode, { p, L, medias, pose, async ajoute(clips, nom) {
+    const voix = [];
+    for (const { blob, t } of clips) {
+      const m = await media(blob, nom, uid(), 'audio');
+      await garde(m);
+      voix.push({ id: uid(), m: m.id, t, nom, vol: 1 });
+    }
+    p.voix.push(...voix); maj(); toast('Voix ajoutée.');
+  } });
   const onglets = {
     async musique() {
       allume('musique'); const u = p.musique, m = u && medias.get(u.m), choix = pill(u ? 'Changer de musique' : 'Choisir une musique', async () => { const [f] = await pickFiles(false, 'audio/*,.mp3,.m4a,.ogg,.wav,.flac'); if (!f) return; vue(h('p.hint', {}, 'Lecture de la musique…')); try { const m = await media(f, f.name.replace(/\.\w+$/, ''), uid(), 'audio'); await garde(m); p.musique = { m: m.id, a: 0, boucle: m.dur < L.plan.duree, fin: 1.5 }; maj(); } catch (e) { toast(e.message); } onglets.musique(); }, { icon: 'ph:music-notes', cls: u ? '' : 'solid' });
@@ -162,7 +181,7 @@ async function ouvre(p, fichiers, apres, diapo, modele) {
         h('.row.center.wrap', {}, h('span.meta', {}, 'Monter sur le rythme'), pill('Lent', () => cale_(4)), pill('Normal', () => cale_(2)), pill('Rapide', () => cale_(1))));
     },
     voix() {
-      allume('voix'); const b = pill('Enregistrer', parle, { icon: 'ph:microphone', cls: 'solid' }); vue(h('.row.center', {}, b), h('p.hint', {}, 'L’enregistrement part du trait et le montage défile sans son pendant que tu parles.'));
+      allume('voix'); const b = pill('Enregistrer', parle, { icon: 'ph:microphone', cls: 'solid' }); vue(h('.row.center.wrap', {}, b, pill('Voix de synthèse', () => vocal('parle'))), h('p.hint', {}, 'L’enregistrement part du trait et le montage défile sans son pendant que tu parles.'));
       async function parle() {
         if (enreg) return enreg(); if (!p.clips.length) return; if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Le micro n’est pas accessible dans ce navigateur.'); L.pause(); let flux; try { flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return toast('Micro refusé : autorise-le dans les réglages du site.'); }
         if (ferme) return flux.getTracks().forEach(t => t.stop()); if (L.t > L.plan.duree - .3) await L.va(0); const r = new MediaRecorder(flux), bouts = [], t0 = L.t; let jette = false; r.ondataavailable = e => e.data.size && bouts.push(e.data); L.muet = true;
@@ -174,11 +193,12 @@ async function ouvre(p, fichiers, apres, diapo, modele) {
       allume('bruits'); vue(rail(BRUITS.map(([id, n]) => round(n, 'ph:speaker-high', async () => { try { const m = await media(wav(await bruitage(id)), n, uid(), 'audio'); await garde(m); p.voix.push({ id: uid(), m: m.id, t: Math.min(L.t, Math.max(0, L.plan.duree - .1)), nom: n, vol: 1 }); maj(); const t = L.t; L.va(t).then(() => L.joue()); clearTimeout(onglets.B); onglets.B = setTimeout(() => { L.pause(); L.va(t).then(() => affiche(t)); }, m.dur * 1000 + 250); } catch (e) { toast(e.message); } })), 'opts'), h('p.hint', {}, 'Le bruitage se pose à l’endroit du trait.'));
     },
     sous() {
-      allume('sous'); const pose = L0 => { if (!L0.length) return toast('Aucun sous-titre lisible dans ce fichier.'); p.sous = { L: L0, dec: 0, st: p.sous?.st || { ...STYLES[0][1] } }; prepare(p, medias).then(() => maj()); onglets.sous(); toast(`${L0.length} sous-titre${L0.length > 1 ? 's' : ''}.`); }, ouvreS = pill(p.sous ? 'Changer de fichier' : 'Ouvrir un SRT', async () => { const [f] = await pickFiles(false, '.srt,.vtt,text/plain,text/vtt'); if (f) pose(lisSRT(await texteFichier(f))); }, { icon: 'ph:folder-open', cls: p.sous ? '' : 'solid' }), S = p.sous;
-      if (!S) return vue(h('.row.center.wrap', {}, ouvreS, pill('Écrire', () => { const t = Math.max(0, Math.min(L.t, L.plan.duree - 1)); pose([{ a: t, b: Math.min(t + 2, L.plan.duree), txt: 'Mon sous-titre' }]); }, { icon: 'ph:pencil-simple' })), h('p.hint', {}, 'Fichiers SRT ou VTT.'));
+      allume('sous'); const pose = (L0, dec = 0) => { if (!L0.length) return toast('Aucun sous-titre lisible dans ce fichier.'); p.sous = { L: L0, dec, st: p.sous?.st || { ...STYLES[0][1] } }; prepare(p, medias).then(() => maj()); onglets.sous(); toast(`${L0.length} sous-titre${L0.length > 1 ? 's' : ''}.`); }, ouvreS = pill(p.sous ? 'Changer de fichier' : 'Ouvrir un SRT', async () => { const [f] = await pickFiles(false, '.srt,.vtt,text/plain,text/vtt'); if (f) pose(lisSRT(await texteFichier(f))); }, { icon: 'ph:folder-open', cls: p.sous ? '' : 'solid' }), S = p.sous;
+      const auto = pill('Transcrire', () => vocal('transcris', pose));
+      if (!S) return vue(h('.row.center.wrap', {}, auto, ouvreS, pill('Écrire', () => { const t = Math.max(0, Math.min(L.t, L.plan.duree - 1)); pose([{ a: t, b: Math.min(t + 2, L.plan.duree), txt: 'Mon sous-titre' }]); }, { icon: 'ph:pencil-simple' })), h('p.hint', {}, 'Fichiers SRT ou VTT.'));
       const st = S.st, ta = h('textarea.srt', { rows: 5, value: ecrisSRT(S.L), 'aria-label': 'Sous-titres au format SRT', spellcheck: false, onchange: () => { const L0 = lisSRT(ta.value); if (!L0.length && ta.value.trim()) return toast('Horaires illisibles : garde la forme 00:00:01,000 --> 00:00:03,000.'); S.L = L0; maj(); } }), c2 = colors(st.c2, c => { st.c2 = c; maj(); }); c2.hidden = st.style === 'ombre';
       const suivant = () => { const f = S.L.at(-1)?.b || 0; S.L.push({ a: f, b: f + 2, txt: 'Suite' }); maj(); onglets.sous(); };
-      vue(h('.row.center.wrap', {}, STYLES.map(([n, o]) => pill(n, () => { S.st = { ...o }; prepare(p, medias).then(() => maj()); onglets.sous(); }, { on: JSON.stringify(o) === JSON.stringify(st) }))), ta, h('.row.center.wrap', {}, pill('Ajouter une ligne', suivant, { icon: 'ph:plus' }), ouvreS, pill('Retirer', () => { p.sous = null; maj(); onglets.sous(); }, { icon: 'ph:trash' })), D('Taille', st.s * 100, { min: 2, max: 20, step: .5, def: 5.5, unit: ' %' }, v => { st.s = v / 100; }), D('Hauteur', st.y * 100, { min: 5, max: 95, def: 88, unit: ' %' }, v => { st.y = v / 100; }), D('Décalage', S.dec || 0, { min: -10, max: 10, step: .1, fmt: v => (v > 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + ' s' }, v => { S.dec = v; }),
+      vue(h('.row.center.wrap', {}, STYLES.map(([n, o]) => pill(n, () => { S.st = { ...o }; prepare(p, medias).then(() => maj()); onglets.sous(); }, { on: JSON.stringify(o) === JSON.stringify(st) }))), h('.row.center.wrap', {}, auto, pill('Traduire', () => vocal('traduis', pose)), pill('Doublage français', () => vocal('double'))), ta, h('.row.center.wrap', {}, pill('Ajouter une ligne', suivant, { icon: 'ph:plus' }), ouvreS, pill('Retirer', () => { p.sous = null; maj(); onglets.sous(); }, { icon: 'ph:trash' })), D('Taille', st.s * 100, { min: 2, max: 20, step: .5, def: 5.5, unit: ' %' }, v => { st.s = v / 100; }), D('Hauteur', st.y * 100, { min: 5, max: 95, def: 88, unit: ' %' }, v => { st.y = v / 100; }), D('Décalage', S.dec || 0, { min: -10, max: 10, step: .1, fmt: v => (v > 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + ' s' }, v => { S.dec = v; }),
         h('.row.center.wrap', {}, seg([{ id: 'ombre', label: 'Ombre' }, { id: 'contour', label: 'Contour' }, { id: 'bloc', label: 'Bloc' }], st.style, v => { st.style = v; c2.hidden = v === 'ombre'; maj(); }), h('select.mpol', { 'aria-label': 'Police', onchange: async e => { const f = FONTS.find(f => f.f === e.target.value), w = f.w?.at(-1) || 400; await loadFont(f.f, w); st.f = f.f; st.w = w; maj(); } }, FONTS.map(f => h('option', { value: f.f, selected: f.f === st.f }, f.n || f.f)))), colors(st.c, c => { st.c = c; maj(); }), c2);
     },
     volumes() { allume('volumes'); vue(D('Clips', p.vol.clips * 100, { min: 0, max: 150, def: 100, unit: ' %' }, v => { p.vol.clips = v / 100; }), D('Musique', p.vol.musique * 100, { min: 0, max: 150, def: 70, unit: ' %' }, v => { p.vol.musique = v / 100; }), D('Voix off', p.vol.voix * 100, { min: 0, max: 150, def: 100, unit: ' %' }, v => { p.vol.voix = v / 100; })); },
@@ -230,6 +250,13 @@ async function ouvre(p, fichiers, apres, diapo, modele) {
       vid && ['vitesse', 'Vitesse', 'ph:gauge', () => vue(D('Vitesse', o.v * 100, { min: 10, max: 400, step: 5, def: 100, fmt: v => fois(v / 100) }, v => { o.v = v / 100; }), h('.row.center.wrap', {}, [.25, .5, 1, 1.5, 2, 3].map(v => pill(fois(v), () => { o.v = v; maj(); pan.querySelector('[data-o=vitesse]').click(); }))))],
       vid && ['envers', 'À l’envers', 'ph:rewind', () => { o.inv = !o.inv; pan.querySelector('[data-o=envers]').classList.toggle('set', !!o.inv); maj(); toast(o.inv ? 'Le clip se lit à l’envers.' : 'Le clip se lit à l’endroit.'); }, { act: true, cls: o.inv ? 'set' : '' }],
       vid && ['volume', 'Volume', 'ph:speaker-high', () => vue(D('Volume', o.vol * 100, { min: 0, max: 200, def: 100, unit: ' %' }, v => { o.vol = v / 100; }), h('.row.center', {}, pill('Extraire le son (WAV)', async () => { await m.son; if (!m.buf) return toast('Ce clip n’a pas de son.'); telecharge(wav(morceau(m.buf, o.a, o.b)), propre(m.name.replace(/\.\w+$/, '')) + '.wav'); toast('Son enregistré.'); }, { icon: 'ph:download-simple' })), ...voixVue(o))],
+      ['lumiere','Lumière','ph:sun',()=>vue(
+        D('Exposition',o.exposition||0,{fmt:v=>(v/100).toFixed(2)+' EV'},v=>{o.exposition=v;}),
+        D('Contraste',o.contraste||0,{min:-80,max:100,unit:' %'},v=>{o.contraste=v;}),
+        h('.row.center',{},pill('Réinitialiser',()=>{o.exposition=o.contraste=0;maj();pan.querySelector('[data-o=lumiere]').click();})))],
+      ['camera','Caméra','ph:video-camera',()=>vue(h('.row.center.wrap',{},['Fixe','Approche','Recul','Vers la droite','Vers la gauche','Vers le bas','Vers le haut'].map((n,i)=>pill(n,e=>{
+        o.ken=i;for(const b of e.currentTarget.parentNode.children)b.setAttribute('aria-pressed',String(b===e.currentTarget));maj();
+      },{on:(o.ken||0)===i}))),h('p.hint',{},'Les panoramiques remplissent le cadre avec un léger zoom.'))],
       ['fond', 'Fond', 'ph:selection-background', () => fondVue(o)], ['effets', 'Effets', 'ph:magic-wand', () => effetsVue(o)], ['visages', 'Visages', 'ph:detective', () => visagesVue(o)],
       ['cadre', 'Cadrage', 'ph:crop', () => vue(h('.row.center.wrap', {}, seg([{ id: 'flou', label: 'Fond flou' }, { id: 'noir', label: 'Fond noir' }, { id: 'plein', label: 'Remplir' }], o.cadre, v => { o.cadre = v; maj(); })), h('.row.center.wrap', {}, pill('Pivoter', () => { o.rot = ((o.rot || 0) + 90) % 360; maj(); }, { icon: 'ph:arrow-clockwise' }), pill('Miroir', e => { o.fx = !o.fx; e.currentTarget.setAttribute('aria-pressed', String(o.fx)); maj(); }, { on: !!o.fx, icon: 'ph:flip-horizontal' }), pill('Zoom lent', e => { o.ken = o.ken ? 0 : 1; e.currentTarget.setAttribute('aria-pressed', String(!!o.ken)); maj(); }, { on: !!o.ken })))],
       ['filtre', 'Filtre', 'ph:drop-half', () => { const B = FILTRES.map(([f, n]) => { const c = mkCanvas(132, 132), x = c.getContext('2d'), k = m?.vues[0]; if (k) { const z = Math.max(132 / k.width, 132 / k.height); x.filter = f; x.drawImage(k, 66 - k.width * z / 2, 66 - k.height * z / 2, k.width * z, k.height * z); } const b = h('button.card', { type: 'button', class: (o.filtre || 'none') === f ? 'on' : '', 'aria-label': n, onclick: () => { o.filtre = f; B.forEach(q => q.classList.toggle('on', q === b)); maj(); } }, c, h('span.lb', {}, n)); return b; }); vue(rail(B, 'cards')); }],

@@ -1,0 +1,74 @@
+// Présentations : plusieurs pages, chacune un projet normal relié aux autres par doc.pres = {id, nom, n}.
+import { ed, newDoc, newLayer, uid, listProjects, openProject, deleteProject, duplicateProject, saveNow, toBlob, on, usedBitmaps, bitmaps, etatProjet, lisProjet } from './state.js';
+import { h, icon, btn, pill, dialog, toast, menu, busy, seg } from './ui.js';
+import { renderDoc } from './render.js';
+import { endTool, toolOpen } from './editor.js';
+import { loadFont } from './tools/objects.js';
+import { T } from './cree.js';
+import { FONTS } from './fonts.js';
+import { PALETTES, lisible } from './decors.js';
+import { telecharge, propre, poids } from './fichier.js';
+import { zip } from './zip.js';
+const gras = f => FONTS.find(x => x.f === f)?.w?.at(-1) || 400, col = c => ({ type: 'color', c }), S = (shape, x, y, w, H, fill, o) => newLayer('shape', { shape, x, y, w, h: H, fill, ...o }), P = (x, y, w, H, o) => newLayer('image', { name: 'Photo', slot: true, bmp: null, x, y, w, h: H, ...o });
+// Pages types ; u = hauteur utile, tout suit le format choisi.
+const TYPES = [
+  ['Titre', (w, H, u, C, f) => [S('rect', w * .5, H - u * .02, w, u * .04, C[2]), T('Titre de la présentation', w * .07, H * .42, u * .15, f, C[1], { align: 'left', max: w * .82, haut: H * .5, wrap: w * .82 }), T('Ton nom, la date', w * .07, H * .74, u * .042, 'Onest', C[1], { align: 'left', weight: 500, max: w * .8 })]],
+  ['Texte', (w, H, u, C, f) => [T('Une idée claire', w * .07, H * .18, u * .1, f, C[1], { align: 'left', max: w * .86 }), S('rect', w * .07 + u * .06, H * .29, u * .12, u * .012, C[2]), T('Premier point important\nDeuxième point, avec un exemple\nTroisième point pour finir', w * .07, H * .58, u * .055, 'Onest', C[1], { align: 'left', weight: 500, lh: 1.75, max: w * .86, wrap: w * .86 })]],
+  ['Photo et texte', (w, H, u, C, f) => w > H ? [P(w * .745, H * .5, w * .51, H), T('Ce qu’on voit ici', w * .06, H * .32, u * .09, f, C[1], { align: 'left', max: w * .38, wrap: w * .38, haut: H * .34 }), T('Quelques mots pour expliquer la photo et ce qu’elle change.', w * .06, H * .64, u * .042, 'Onest', C[1], { align: 'left', weight: 500, lh: 1.4, max: w * .38, wrap: w * .38 })] : [P(w * .5, H * .3, w, H * .6), T('Ce qu’on voit ici', w * .07, H * .7, u * .09, f, C[1], { align: 'left', max: w * .86, wrap: w * .86 }), T('Quelques mots pour expliquer la photo.', w * .07, H * .85, u * .045, 'Onest', C[1], { align: 'left', weight: 500, lh: 1.4, max: w * .86, wrap: w * .86 })]],
+  ['Chiffre', (w, H, u, C, f) => [T('78 %', w * .5, H * .43, u * .42, f, lisible(C[2]), { max: w * .86 }), T('Ce que ce chiffre veut dire, en une phrase.', w * .5, H * .76, u * .05, 'Onest', lisible(C[2]), { weight: 500, max: w * .8, wrap: w * .7, lh: 1.3 })], 2],
+  ['Citation', (w, H, u, C, f) => [T('“', w * .5, H * .25, u * .4, 'DM Serif Display', C[2]), T('Une phrase qui mérite toute la page.', w * .5, H * .53, u * .1, f, C[1], { max: w * .8, wrap: w * .78, haut: H * .4 }), T('La personne qui l’a dite', w * .5, H * .83, u * .042, 'Onest', C[1], { weight: 600, max: w * .8 })]],
+  ['Photos', (w, H, u, C, f) => { const L = w > H, g = u * .03; return [T('En images', w * .5, H * .1, u * .08, f, C[1], { max: w * .86 }), ...[0, 1, 2].map(i => L ? P(w * (.5 + (i - 1) * .3), H * .57, w * .3 - g, H * .72) : P(w * .5, H * (.32 + i * .265), w * .88, H * .265 - g))]; }],
+  ['Fin', (w, H, u, C, f) => [T('Merci', w * .5, H * .45, u * .3, f, lisible(C[2]), { max: w * .86 }), T('Des questions ?', w * .5, H * .72, u * .055, 'Onest', lisible(C[2]), { weight: 600, max: w * .8 })], 2],
+  ['Vide', () => []],
+];
+const THEMES = [[0, 'Archivo Black'], [1, 'Syne'], [2, 'Playfair Display'], [3, 'Anton'], [6, 'DM Serif Display'], [7, 'Righteous'], [8, 'Onest'], [5, 'Shrikhand']], FMT = [['16:9', 1920, 1080], ['4:3', 1600, 1200], ['Carré', 1080, 1080], ['Vertical', 1080, 1920], ['A4', 1754, 2480]];
+async function page(i, w, H, th) { const [p, f] = THEMES[th], C = PALETTES[p], [n, fn, fond] = TYPES[i]; await Promise.all([f, 'Onest', 'DM Serif Display'].map(x => loadFont(x, gras(x)))); const d = newDoc(w, H, { name: n, bg: col(C[fond || 0]) }); d.layers = fn(w, H, Math.min(w, H), C, f); return d; }
+
+/* ---------- données ---------- */
+export const pagesDe = async id => (await listProjects()).filter(p => p.doc.pres?.id === id).sort((a, b) => a.doc.pres.n - b.doc.pres.n);
+/** Regroupe les projets d'une même présentation ; rend [projets seuls, présentations]. */
+export function groupe(ps) { const G = new Map(), seuls = []; for (const p of ps) { const r = p.doc.pres; if (!r) { seuls.push(p); continue; } (G.get(r.id) || G.set(r.id, []).get(r.id)).push(p); } return [seuls, [...G].map(([id, L]) => { L.sort((a, b) => a.doc.pres.n - b.doc.pres.n); return { id, name: L[0].doc.pres.nom, pages: L.length, thumb: L[0].thumb, w: L[0].w, h: L[0].h, modified: Math.max(...L.map(p => p.modified)) }; }).sort((a, b) => b.modified - a.modified)]; }
+const majRef = (L, nom) => Promise.all(L.map((p, i) => p.doc.pres.n === i && (!nom || p.doc.pres.nom === nom) ? null : etatProjet(p.id, d => { d.pres = { ...d.pres, n: i, nom: nom || d.pres.nom }; })));
+/** Enregistre un document sans l'ouvrir. */
+async function range(d) { const av = ed.doc; if (av) await saveNow(); ed.doc = d; await saveNow(); ed.doc = av; }
+export async function cree(docs, nom) { const id = uid(); busy.show('Création des pages…'); try { for (const [n, d] of docs.entries()) { d.pres = { id, nom, n }; await range(d); usedBitmaps(d).forEach(b => bitmaps.delete(b)); } } finally { busy.hide(); } return id; }
+
+/* ---------- fenêtre ---------- */
+let entre, retour; export const initPresentation = o => { entre = o.entre; retour = o.retour; };
+export function nouvelle() {
+  let th = 0, f = 0; const vues = h('.idees'), peint = async () => { const [, w, H] = FMT[f], D = []; for (let i = 0; i < THEMES.length; i++) D.push(await page(0, w, H, i)); vues.replaceChildren(...D.map((x, i) => h('button.idee', { type: 'button', 'aria-label': 'Thème ' + (i + 1), 'aria-pressed': String(i === th), onclick: () => { th = i; vues.querySelectorAll('.idee').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); } }, renderDoc(x, 400 / Math.max(w, H))))); }, nom = h('input.search', { placeholder: 'Nom de la présentation', maxLength: 60, 'aria-label': 'Nom de la présentation' });
+  const d = dialog('Nouvelle présentation', [nom, h('.row.center.wrap', {}, seg(FMT.map(([label], id) => ({ id, label })), 0, v => { f = v; peint(); })), vues], [pill('Créer', async () => { const [, w, H] = FMT[f], D = []; for (const i of [0, 1, 2, 3, 6]) D.push(await page(i, w, H, th)); D.forEach(x => { x.theme = th; }); d.close(); ouvre(await cree(D, nom.value.trim() || 'Présentation')); }, { cls: 'big solid' })]); d.classList.add('large'); peint();
+}
+export async function ouvre(id) {
+  let L = await pagesDe(id); if (!L.length) return toast('Présentation introuvable.'); let U = []; const g = h('.ppages'), libere = () => { U.forEach(URL.revokeObjectURL); U = []; };
+  const nom = h('input.search', { value: L[0].doc.pres.nom, maxLength: 60, 'aria-label': 'Nom de la présentation', onchange: async () => { await majRef(L, nom.value.trim() || 'Présentation'); L = await pagesDe(id); } });
+  const recharge = async () => { L = await pagesDe(id); if (!L.length) return d.close(); await majRef(L); peint(); }, bouge = async (i, s) => { const [p] = L.splice(i, 1); L.splice(i + s, 0, p); await majRef(L); recharge(); };
+  const ajoute = async (doc, at) => { const nm = L[0].doc.pres.nom; doc.pres = { id, nom: nm, n: at - .5 }; await range(doc); usedBitmaps(doc).forEach(b => bitmaps.delete(b)); recharge(); };
+  const choix = () => { const p = L.at(-1).doc, th = L[0].doc.theme ?? 0, c = h('.idees'), q = dialog('Ajouter une page', [c]); q.classList.add('large'); Promise.all(TYPES.map((_, i) => page(i, p.w, p.h, th))).then(D => c.replaceChildren(...D.map((x, i) => h('button.idee', { type: 'button', 'aria-label': 'Page ' + TYPES[i][0], onclick: () => { q.close(); x.theme = th; ajoute(x, L.length + 1); } }, renderDoc(x, 400 / Math.max(p.w, p.h), { full: 'proxy' }), h('span', {}, TYPES[i][0]))))); };
+  const peint = () => { libere(); g.replaceChildren(...L.map((p, i) => { const u = URL.createObjectURL(p.thumb); U.push(u); const m = btn('Options de la page ' + (i + 1), 'ph:dots-three', () => menu(m, [i > 0 && ['Reculer', 'ph:arrow-left', () => bouge(i, -1)], i < L.length - 1 && ['Avancer', 'ph:arrow-right', () => bouge(i, 1)], ['Dupliquer', 'ph:copy', async () => { const nid = await duplicateProject(p.id); await etatProjet(nid, d => { d.pres = { ...d.pres, n: i + .5 }; }); recharge(); }], ['Supprimer', 'ph:trash', () => { if (L.length < 2) return toast('Une présentation garde au moins une page.'); const q = dialog('Supprimer cette page ?', h('p', {}, `La page ${i + 1} sera effacée de cet appareil, sans retour possible.`), [pill('Garder', () => q.close(), { cls: 'big' }), pill('Supprimer', async () => { q.close(); await deleteProject(p.id); recharge(); }, { cls: 'big danger' })]); }, 'danger']]), 'ibtn sm'); return h('.ppage', {}, h('button.pth', { type: 'button', 'aria-label': 'Modifier la page ' + (i + 1), onclick: () => modifie(p.id) }, h('img', { src: u, alt: '', style: { aspectRatio: `${p.w}/${p.h}` } })), h('.pinfo', {}, h('span', {}, String(i + 1)), m)); }), h('button.ppage.plusp', { type: 'button', onclick: choix }, icon('ph:plus'), 'Ajouter une page')); };
+  const modifie = async pid => { d.close(); await versPage(pid); };
+  const d = dialog('Présentation', [nom, g], [pill('PDF', () => sort(L, 'pdf'), { cls: 'big', icon: 'ph:file-pdf' }), pill('Images', () => sort(L, 'zip'), { cls: 'big', icon: 'ph:images' }), pill('Lire', () => lit(L), { cls: 'big solid', icon: 'ph:play' })]); d.classList.add('large', 'pres'); d.addEventListener('close', () => { libere(); retour?.(); }); peint(); await majRef(L);
+}
+async function versPage(pid) { busy.show('Ouverture…'); try { await openProject(pid); entre(); } catch (e) { toast(e.message); } finally { busy.hide(); } }
+/** Rendu d'une page enregistrée, sans toucher au document ouvert. */
+async function image(p, k) { const av = ed.doc, d = await lisProjet(p.id); await Promise.all([...new Set(d.layers.filter(l => l.font).map(l => l.font + '|' + (l.weight || 400)))].map(f => loadFont(...f.split('|')))); const c = renderDoc(d, k(d), { full: 'export', matte: d.bg.type === 'none' ? '#ffffff' : null }); if (d !== av) usedBitmaps(d).forEach(b => (!av || !usedBitmaps(av).has(b)) && bitmaps.delete(b)); return c; }
+async function sort(L, f) {
+  busy.show('Préparation…'); try { const nom = propre(L[0].doc.pres.nom), k = d => Math.min(1, 2600 / Math.max(d.w, d.h)); let b;
+    if (f === 'pdf') { const { PDFDocument } = await import('/pdf/pdf-lib.mjs'), o = await PDFDocument.create(); for (const [i, p] of L.entries()) { busy.set(`Page ${i + 1} sur ${L.length}…`, i / L.length); const c = await image(p, k), j = await o.embedJpg(await (await toBlob(c, 'image/jpeg', .93)).arrayBuffer()), W = p.w >= p.h ? 960 : 960 * p.w / p.h, H = W * p.h / p.w; o.addPage([W, H]).drawImage(j, { x: 0, y: 0, width: W, height: H }); c.width = 1; } o.setTitle(L[0].doc.pres.nom); b = new Blob([await o.save()], { type: 'application/pdf' }); telecharge(b, nom + '.pdf'); }
+    else { const z = zip(); for (const [i, p] of L.entries()) { busy.set(`Page ${i + 1} sur ${L.length}…`, i / L.length); await z.ajoute(`${nom} - ${String(i + 1).padStart(2, '0')}.jpg`, await toBlob(await image(p, k), 'image/jpeg', .93)); } b = z.fin(); telecharge(b, nom + '.zip'); } toast(`${L.length} page${L.length > 1 ? 's' : ''} enregistrée${L.length > 1 ? 's' : ''} (${poids(b.size)}).`);
+  } catch (e) { console.error(e); toast('Export impossible : ' + e.message); } finally { busy.hide(); }
+}
+/** Lecture plein écran : toucher à droite avance, à gauche recule. */
+async function lit(L) {
+  let i = 0, C = new Map(), fin = false; const zone = h('.pvue'), no = h('span.pno'), k = d => Math.min(2, Math.max(innerWidth * devicePixelRatio / d.w, innerHeight * devicePixelRatio / d.h, .2), 2600 / Math.max(d.w, d.h)), charge = n => { if (!L[n]) return; if (!C.has(n)) { C.set(n, file = file.catch(() => {}).then(() => fin ? null : image(L[n], k))); } return C.get(n); }; let file = Promise.resolve();
+  const va = async n => { if (n < 0 || n >= L.length) return n >= L.length ? d.close() : null; const av = i; i = n; no.textContent = `${i + 1} / ${L.length}`; const c = await charge(i); if (!c || i !== n) return; zone.replaceChildren(c); c.animate?.([{ opacity: 0, transform: `translateX(${n === av ? 0 : (n - av) * 24}px)` }, { opacity: 1, transform: 'none' }], matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 220); charge(n + 1); for (const q of [...C.keys()]) if (Math.abs(q - i) > 2) C.delete(q); };
+  const d = h('dialog.plein', { 'aria-label': 'Lecture' }, zone, h('button.pg', { type: 'button', 'aria-label': 'Page précédente', onclick: () => va(i - 1) }), h('button.pd', { type: 'button', 'aria-label': 'Page suivante', onclick: () => va(i + 1) }), no, btn('Quitter la lecture', 'ph:x', () => d.close(), 'ibtn')); let x0 = null; d.addEventListener('pointerdown', e => { x0 = e.clientX; }); d.addEventListener('pointerup', e => { const g = x0 == null ? 0 : e.clientX - x0; x0 = null; if (Math.abs(g) > 60) { e.preventDefault(); d._gl = performance.now(); va(i - Math.sign(g)); } }); d.addEventListener('click', e => { if (performance.now() - (d._gl || 0) < 250) { e.stopPropagation(); e.preventDefault(); } }, true);
+  d.addEventListener('keydown', e => { const s = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': 1, Enter: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key]; if (s) { e.preventDefault(); va(i + s); } }); d.addEventListener('close', () => { fin = true; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); d.remove(); }); document.body.append(d); d.showModal(); d.requestFullscreen?.().catch(() => {}); va(0);
+}
+
+/* ---------- barre de pages dans l'éditeur ---------- */
+let barre; export function barrePages(el) {
+  barre = h('.pbar', { hidden: true }); el.append(barre); let tour = 0;
+  const peint = async () => { const r = ed.doc?.pres, n = ++tour; barre.hidden = !r; if (!r) return; const L = await pagesDe(r.id); if (n !== tour || !ed.doc) return; const i = L.findIndex(p => p.id === ed.doc.id); if (i < 0) { barre.hidden = true; return; } const va = async j => { if (toolOpen()) { await endTool(true); if (toolOpen()) return; } await saveNow(); await versPage(L[j].id); }, a = btn('Page précédente', 'ph:caret-left', () => va(i - 1), 'ibtn sm'), b = btn('Page suivante', 'ph:caret-right', () => va(i + 1), 'ibtn sm'); a.disabled = !i; b.disabled = i === L.length - 1; barre.replaceChildren(a, h('span', {}, `Page ${i + 1} sur ${L.length}`), b); };
+  on(t => (t === 'doc') && peint());
+}

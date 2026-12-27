@@ -5,6 +5,8 @@
 !tools/package.json
 !tools/package-lock.json
 !tools/build.mjs
+!tools/badges.mjs
+!tools/espeak.mjs
 static/fonts
 static/mp
 static/ort

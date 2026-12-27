@@ -12,11 +12,11 @@ import { CROPS, SHAPES } from '../shapes.js';
 export function cursorRing(x, p, r) { if (!p) return; x.save(); x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 3; x.beginPath(); x.arc(p.sx, p.sy, Math.max(2, r), 0, 7); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.stroke(); x.restore(); }
 /** Trait continu : appelle dot(x,y) à intervalle régulier. */
 export function stroker(step, dot) { let last = null, left = 0; return { start(p) { last = p; left = 0; dot(p, p); }, to(p) { if (!last) return; const d = Math.hypot(p.x - last.x, p.y - last.y), s = Math.max(.5, step()); let t = s - left; while (t <= d) { const k = t / d; dot({ x: last.x + (p.x - last.x) * k, y: last.y + (p.y - last.y) * k, pr: p.pr }, last); t += s; } left = d - (t - s); last = p; }, end() { last = null; } }; }
-const inv = l => { const m = bmpM(l).inverse(); return p => { const q = m.transformPoint(new DOMPoint(p.x, p.y)); return { x: q.x, y: q.y, pr: p.pr ?? .5 }; }; };
-const scaleOf = l => { const m = bmpM(l); return Math.hypot(m.a, m.b); };
-const sizeDial = (st, k = 'size', label = 'Taille', min = 4, max = 160) => dial({ label, min, max, def: st[k + '0'] ?? 40, value: st[k], unit: ' px', oninput: v => { st[k] = v; render(); } });
-const softDot = (x, p, r, hard, alpha = 1) => { const g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, r); g.addColorStop(0, `rgba(0,0,0,${alpha})`); g.addColorStop(clamp(hard, 0, .98), `rgba(0,0,0,${alpha})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.beginPath(); x.arc(p.x, p.y, r, 0, 7); x.fill(); };
-const overlay = (x, l, c, a = .5) => { const m = bmpM(l), v = ed.view, k = bmp(l.bmp).width / c.width; x.save(); x.translate(v.x, v.y); x.scale(v.k, v.k); x.transform(m.a, m.b, m.c, m.d, m.e, m.f); x.scale(k, k); x.globalAlpha = a; x.drawImage(c, 0, 0); x.restore(); };
+export const inv = l => { const m = bmpM(l).inverse(); return p => { const q = m.transformPoint(new DOMPoint(p.x, p.y)); return { x: q.x, y: q.y, pr: p.pr ?? .5 }; }; };
+export const scaleOf = l => { const m = bmpM(l); return Math.hypot(m.a, m.b); };
+export const sizeDial = (st, k = 'size', label = 'Taille', min = 4, max = 160) => dial({ label, min, max, def: st[k + '0'] ?? 40, value: st[k], unit: ' px', oninput: v => { st[k] = v; render(); } });
+export const softDot = (x, p, r, hard, alpha = 1) => { const g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, r); g.addColorStop(0, `rgba(0,0,0,${alpha})`); g.addColorStop(clamp(hard, 0, .98), `rgba(0,0,0,${alpha})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.beginPath(); x.arc(p.x, p.y, r, 0, 7); x.fill(); };
+export const overlay = (x, l, c, a = .5) => { const m = bmpM(l), v = ed.view, k = bmp(l.bmp).width / c.width; x.save(); x.translate(v.x, v.y); x.scale(v.k, v.k); x.transform(m.a, m.b, m.c, m.d, m.e, m.f); x.scale(k, k); x.globalAlpha = a; x.drawImage(c, 0, 0); x.restore(); };
 
 /* ---------- masque ---------- */
 export function maskCanvas(l) { const b = bmp(l.bmp), k = Math.min(1, PROXY / Math.max(b.width, b.height)), c = mkCanvas(b.width * k, b.height * k), x = c.getContext('2d'); if (l.mask && bmp(l.mask)) x.drawImage(bmp(l.mask), 0, 0, c.width, c.height); else x.fillRect(0, 0, c.width, c.height); return c; }

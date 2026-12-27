@@ -25,6 +25,10 @@ vec4 tx2(vec2 p,vec2 A,vec2 S){ vec2 q=p*2.1+S+fbm(p*3.+S)*.35,e=vec2(.02,0.); f
   T('neige', 'Neige', 'screen', .95, `vec4 tx2(vec2 p,vec2 A,vec2 S){ float a=0.; for(int i=0;i<5;i++){ float k=7.+float(i)*8.; vec2 q=p*k+S+float(i)*5.,g=floor(q); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 n=g+vec2(x,y),c=n+h2(n); float z=h1(n+4.),R=.07+.13*z; if(h1(n+6.)>.6) continue; float b=i<1?.75:.3; a=max(a,smoothstep(R*(1.+b),R*(1.-b),length(q-c))*(i<1?.55:.95)); } } return L(vec3(1.),a); }`),
   T('usure', 'Usure', 'screen', .9, `vec4 tx2(vec2 p,vec2 A,vec2 S){ vec2 d2=min(p,A-p); float d=min(d2.x,d2.y); float n=fbm(p*11.+S)*.7+fbm(p*46.+S)*.45; float a=smoothstep(.05,.0,d-(n-.42)*.13); a=max(a,smoothstep(.68,.76,n)*.55*smoothstep(.35,.5,ns(p*3.+S))); return L(kc,a); }`, '#f4efe4'),
   T('trame', 'Trame', 'multiply', .6, `vec4 tx2(vec2 p,vec2 A,vec2 S){ vec2 q=rot(.785)*p*70.; float t=clamp(p.y/A.y*1.15-.12,0.,1.); float R=sqrt(t)*.72; return L(kc,smoothstep(R+.06,R-.06,length(fract(q)-.5))*step(.03,t)); }`, '#111214'),
+  T('lin4','Lin','multiply',.48,`vec4 tx2(vec2 p,vec2 A,vec2 S){vec2 q=sin(p*960.+S);return L(vec3(.24,.18,.13),.24+.14*q.x*q.y+.14*h1(floor(p*800.)+S));}`),
+  T('caustique4','Reflets d’eau','screen',.8,`vec4 tx2(vec2 p,vec2 A,vec2 S){float a=abs(sin(29.*fbm(p*3.+S)));return L(kc,.8*pow(a,14.));}`,'#8de6ff'),
+  T('stries4','Stries','multiply',.65,`vec4 tx2(vec2 p,vec2 A,vec2 S){float y=p.y+.03*sin(p.x*11.+S.x);return L(vec3(.08,.02,.15),.6*smoothstep(.72,.93,sin(y*355.)));}`),
+  T('orbites4','Orbites','screen',.84,`vec4 tx2(vec2 p,vec2 A,vec2 S){float a=length(p-A*.5+.15*sin(S));return L(kc,.68*smoothstep(.94,1.,sin(a*130.)));}`,'#ffc079'),
 ];
 export const texture = id => TEX.find(t => t.id === id);
 export function calcule(t, w, h, seed = 1, c) { const k = c || t.c || '#ffffff'; return copy(run(mkCanvas(2, 2), [{ key: 'tex_' + t.id, fs: t.fs, u: { sd: seed, kc: [1, 3, 5].map(i => parseInt(k.slice(i, i + 2), 16) / 255) } }], Math.round(w), Math.round(h))); }

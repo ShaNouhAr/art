@@ -7,7 +7,21 @@ import { mp4, webm } from './conteneurs.js';
 
 export const TRANS = [['', 'Aucune', 'ph:prohibit'], ['fondu', 'Fondu', 'ph:drop-half'], ['noir', 'Noir', 'ph:moon'], ['blanc', 'Flash', 'ph:sun'], ['glisse', 'Glisser', 'ph:arrow-left'], ['pousse', 'Pousser', 'ph:arrows-left-right'], ['volet', 'Volet', 'ph:square-half'], ['cercle', 'Cercle', 'ph:circle'], ['zoom', 'Zoom', 'ph:magnifying-glass-plus']];
 export const ANIMT = [['', 'Aucune', 'ph:prohibit'], ['fondu', 'Fondu', 'ph:drop-half'], ['monte', 'Monter', 'ph:arrow-up'], ['glisse', 'Glisser', 'ph:arrow-right'], ['pop', 'Pop', 'ph:arrows-out-simple'], ['rebond', 'Rebond', 'ph:arrows-down-up'], ['machine', 'Machine', 'ph:keyboard'], ['tremble', 'Tremble', 'ph:wave-sawtooth']];
-export const FILTRES = [['none', 'Naturel'], ['saturate(1.6)', 'Vif'], ['contrast(1.25) saturate(1.15)', 'Contrasté'], ['grayscale(1)', 'N&B'], ['sepia(.75)', 'Sépia'], ['saturate(1.2) sepia(.28)', 'Chaud'], ['hue-rotate(12deg) saturate(.85) brightness(1.04)', 'Froid'], ['contrast(.85) brightness(1.1) saturate(.8)', 'Doux']];
+export const FILTRES = [['none', 'Naturel'], ['saturate(1.6)', 'Vif'], ['contrast(1.25) saturate(1.15)', 'Contrasté'], ['grayscale(1)', 'N&B'], ['sepia(.75)', 'Sépia'], ['saturate(1.2) sepia(.28)', 'Chaud'], ['hue-rotate(12deg) saturate(.85) brightness(1.04)', 'Froid'], ['contrast(.85) brightness(1.1) saturate(.8)', 'Doux'],
+  ['contrast(1.38) grayscale(1) brightness(.93)','Argentique'],
+  ['sepia(.32) contrast(.86) saturate(1.4)','Pellicule'],
+  ['hue-rotate(184deg) contrast(1.2)','Polaire'],
+  ['brightness(1.12) saturate(.52) contrast(.93)','Pastel'],
+  ['saturate(1.8) hue-rotate(-24deg)','Néon rose'],
+  ['sepia(.6) hue-rotate(310deg) saturate(1.7)','Cuivre'],
+  ['hue-rotate(145deg) saturate(.7) brightness(.76)','Crépuscule'],
+  ['invert(1) hue-rotate(180deg)','Solarisé']];
+function lumiere(x,c) {
+  const f = c.filtre && c.filtre !== 'none' ? [c.filtre] : [];
+  if(c.exposition) f.push('brightness('+2**(c.exposition/100)+')');
+  if(c.contraste) f.push('contrast('+(1+c.contraste/100)+')');
+  if(f.length)x.filter=f.join(' ');
+}
 export const dureeClip = c => (c.b - c.a) / c.v;
 /** Instant de début de chaque clip, transitions déduites. */
 export function plan(p) {
@@ -34,15 +48,18 @@ export function dims(p, medias, court) {
 /* ---------- dessin ---------- */
 const couvre = (x, im, X, Y, w, h) => { const k = Math.max(w / im.w, h / im.h), a = w / k, b = h / k; x.drawImage(im.src, (im.w - a) / 2, (im.h - b) / 2, a, b, X, Y, w, h); };
 function poseCollage(x, W, H, c, image) {
-  x.fillStyle = c.bord || '#ffffff'; x.fillRect(0, 0, W, H); const G = GRILLES[c.cases.length], R = (G.find(g => g[0] === c.grille) || G[0])[2], e = (c.ecart ?? .012) * Math.min(W, H); x.save(); if (c.filtre && c.filtre !== 'none') x.filter = c.filtre;
+  x.fillStyle = c.bord || '#ffffff'; x.fillRect(0, 0, W, H); const G = GRILLES[c.cases.length], R = (G.find(g => g[0] === c.grille) || G[0])[2], e = (c.ecart ?? .012) * Math.min(W, H); x.save(); lumiere(x,c);
   R.forEach(([a, b, l, h], i) => { const k = c.cases[i], im = image(k), X = a * W + (a ? e / 2 : e), Y = b * H + (b ? e / 2 : e), w = (a + l) * W - (a + l > .999 ? e : e / 2) - X, q = (b + h) * H - (b + h > .999 ? e : e / 2) - Y; x.fillStyle = '#000'; x.beginPath(); x.roundRect(X, Y, w, q, (c.arrondi || 0) * Math.min(W, H)); x.fill(); if (im) { x.save(); x.clip(); couvre(x, im, X, Y, w, q); x.restore(); } }); x.restore();
 }
 const petit = mkCanvas(1, 1), tampon = mkCanvas(1, 1);
 function poseClip(x, W, H, c, im, tl) {
-  x.fillStyle = '#000'; x.fillRect(0, 0, W, H); if (!im) return; const k = c.ken ? clamp(tl / dureeClip(c), 0, 1) : 0, z = c.ken ? (c.ken === 2 ? 1.14 - .14 * k : 1 + .14 * k) : 1, q = (c.rot || 0) % 180, w0 = q ? im.h : im.w, h0 = q ? im.w : im.h;
-  const met = (g, w, h) => { g.save(); g.translate(W2(g), H2(g)); g.rotate((c.rot || 0) * Math.PI / 180); if (c.fx) g.scale(q ? 1 : -1, q ? -1 : 1); g.drawImage(im.src, -(q ? h : w) / 2, -(q ? w : h) / 2, q ? h : w, q ? w : h); g.restore(); }, W2 = g => g.canvas.width / 2, H2 = g => g.canvas.height / 2;
-  x.save(); if (c.filtre && c.filtre !== 'none') x.filter = c.filtre; const plein = Math.max(W / w0, H / h0), entier = Math.min(W / w0, H / h0);
-  if (c.cadre === 'plein') met(x, w0 * plein * z, h0 * plein * z);
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H); if (!im) return; const k = c.ken ? clamp(tl / dureeClip(c), 0, 1) : 0, z = c.ken >= 3 ? 1.22 : c.ken ? (c.ken === 2 ? 1.14 - .14 * k : 1 + .14 * k) : 1, q = (c.rot || 0) % 180, w0 = q ? im.h : im.w, h0 = q ? im.w : im.h;
+  const met = (g, w, h) => { g.save(); const drift = Math.cos(k*Math.PI)*.098;
+    const dx = c.ken===3 ? drift : c.ken===4 ? -drift : 0;
+    const dy = c.ken===5 ? drift : c.ken===6 ? -drift : 0;
+    g.translate(W2(g)+(g===x?dx*W:0), H2(g)+(g===x?dy*H:0)); g.rotate((c.rot || 0) * Math.PI / 180); if (c.fx) g.scale(q ? 1 : -1, q ? -1 : 1); g.drawImage(im.src, -(q ? h : w) / 2, -(q ? w : h) / 2, q ? h : w, q ? w : h); g.restore(); }, W2 = g => g.canvas.width / 2, H2 = g => g.canvas.height / 2;
+  x.save(); lumiere(x,c); const plein = Math.max(W / w0, H / h0), entier = Math.min(W / w0, H / h0);
+  if (c.cadre === 'plein' || c.ken>=3) met(x, w0 * plein * z, h0 * plein * z);
   else { if (c.cadre === 'flou' && plein > entier * 1.01) { const s = 40 / Math.max(W, H); petit.width = Math.max(4, W * s); petit.height = Math.max(4, H * s); const g = petit.getContext('2d'); met(g, w0 * plein * s * 1.1, h0 * plein * s * 1.1); g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 0, 99, 99); x.imageSmoothingQuality = 'high'; x.drawImage(petit, 0, 0, W, H); } met(x, w0 * entier * z, h0 * entier * z); }
   x.restore();
 }
@@ -160,6 +177,18 @@ export async function exporte(p, medias, o, prog, stop) {
     }
     if (!err) await enc.flush(); if (err) throw err; if (im.length !== n) throw new Error('Vidéo incomplète.'); return o.f === 'mp4' ? mp4({ images: im, desc, w, h, fps: o.fps }, son) : webm({ images: im, w, h, fps: o.fps }, son, id);
   } finally { if (enc.state !== 'closed') enc.close(); S.ferme(); }
+}
+/** Vidéo fabriquée image par image. o : {w, h, fps, n, q, son: AudioBuffer|null, image: async i => canvas} ; rend un Blob, ou null si stop(). */
+export async function filme(o, prog, stop) {
+  const w = Math.max(2, Math.round(o.w / 2) * 2), h = Math.max(2, Math.round(o.h / 2) * 2), debit = debitDe(w, h, Math.max(24, o.fps), o.q ?? 2); let f, cv, cs;
+  for (f of ['mp4', 'webm']) { cv = await codecVideo(f, w, h, o.fps, debit); cs = o.son ? await codecSon(f) : null; if (cv && (!o.son || cs)) break; cv = null; }
+  if (!cv) throw new Error('Ce navigateur ne sait pas écrire de vidéo image par image. Essaie Chrome ou Edge.');
+  const son = o.son ? await encodeSon(await mixe([{ buf: o.son, t: 0, dur: Math.min(o.son.duration, o.n / o.fps), vol: 1 }], o.n / o.fps), cs) : null, c = mkCanvas(w, h), x = c.getContext('2d', { alpha: false }), im = []; let desc, err; const { id, ...conf } = cv; x.imageSmoothingQuality = 'high';
+  const enc = new VideoEncoder({ output(k, m) { const b = new Uint8Array(k.byteLength); k.copyTo(b); im.push({ data: b, cle: k.type === 'key' }); desc ||= DESC(m?.decoderConfig?.description); }, error(e) { err = e; } }); enc.configure(conf);
+  try {
+    for (let i = 0; i < o.n && !err; i++) { if (stop()) return null; x.drawImage(await o.image(i), 0, 0, w, h); if (stop()) return null; const v = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / o.fps), duration: Math.round(1e6 / o.fps) }); enc.encode(v, { keyFrame: i % Math.max(1, Math.round(o.fps * 2)) === 0 }); v.close(); prog((i + 1) / o.n); do await new Promise(r => setTimeout(r)); while (enc.encodeQueueSize > 6 && !err && !stop()); }
+    if (!err) await enc.flush(); if (err) throw err; if (im.length !== o.n) throw new Error('Vidéo incomplète.'); return f === 'mp4' ? mp4({ images: im, desc, w, h, fps: o.fps }, son) : webm({ images: im, w, h, fps: o.fps }, son, id);
+  } finally { if (enc.state !== 'closed') enc.close(); }
 }
 /** Polices, stickers et sons prêts avant de lire ou d'exporter. */
 export async function prepare(p, medias) { await Promise.all([...p.elems.map(e => e.type === 'texte' ? loadFont(e.f || 'Onest', e.w || 700) : e.svg && (imageSticker(e, medias), images.get(e.svg).pret)), ...[...medias.values()].map(m => m.son), p.sous && loadFont(p.sous.st.f, p.sous.st.w), pretTraits([...p.clips, ...p.elems])]); await pretsSons(p, medias); }

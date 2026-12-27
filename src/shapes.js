@@ -2,6 +2,7 @@
 const poly = (n, r1, r2 = r1, a0 = -90) => { let d = ''; const N = r2 === r1 ? n : n * 2; for (let i = 0; i < N; i++) { const r = i % 2 && r2 !== r1 ? r2 : r1, a = (a0 + i * 360 / N) * Math.PI / 180; d += (i ? 'L' : 'M') + (50 + r * Math.cos(a)).toFixed(2) + ' ' + (50 + r * Math.sin(a)).toFixed(2); } return d + 'Z'; };
 const flower = (n, r, b) => { let d = ''; for (let i = 0; i <= n; i++) { const a = i / n * 6.28318, m = (i - .5) / n * 6.28318, p = [50 + r * Math.cos(a), 50 + r * Math.sin(a)]; if (!i) d = `M${p[0]} ${p[1]}`; else d += `Q${50 + b * Math.cos(m)} ${50 + b * Math.sin(m)} ${p[0]} ${p[1]}`; } return d + 'Z'; };
 const rr = (w, h, r) => { const p = new Path2D(); p.roundRect(0, 0, w, h, r); return p; };
+import { SYMBOLES } from './symboles.js'; import { TRACES } from './symboles.gen.js';
 export const SHAPES = {
   rect: { n: 'Rectangle', f: (w, h, l) => rr(w, h, Math.min(w, h) / 2 * (l?.rad || 0)) },
   round: { n: 'Rectangle arrondi', f: (w, h) => rr(w, h, Math.min(w, h) * .16) },
@@ -36,4 +37,5 @@ export const SHAPES = {
   under: { n: 'Souligné', open: 1, d: 'M4 46C34 38 66 37 96 41C68 43 40 48 20 56C44 52 62 52 78 55' }, spark: { n: 'Étincelles', open: 1, d: 'M50 4V28M50 72V96M4 50H28M72 50H96M18 18L34 34M66 66L82 82M82 18L66 34M34 66L18 82' },
   frame: { n: 'Cadre', open: 1, d: 'M3 3H97V97H3Z' },
 };
+for (const n in SYMBOLES) SHAPES['ph-' + n] = { n: SYMBOLES[n], d: TRACES[n], vb: 256 };
 export const CROPS = ['circle', 'round', 'arch', 'heart', 'star', 'hexa', 'diamond', 'blob', 'blob2', 'flower', 'clover', 'burst', 'cloud', 'drop', 'tri', 'paper', 'brush'];
