@@ -13,6 +13,8 @@ node_modules/
 /src/icons.gen.js
 /static/fonts/
 /static/mp/
+/static/mp3/
+/static/heic/
 /static/ort/
 /static/pdf/
 /static/stickers/

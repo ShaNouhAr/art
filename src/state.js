@@ -49,7 +49,7 @@ export async function fileToCanvas(file, max = MAX_SIDE) {
     // Safari et SVG passent par une balise image.
     const url = URL.createObjectURL(file);
     try { img = new Image(); img.src = url; await img.decode(); }
-    catch { throw new Error('Ce fichier n’est pas une image lisible par ce navigateur.'); }
+    catch { const H = await import('./heic.js'); if (!await H.estHeic(file).catch(() => false)) throw new Error('Ce fichier n’est pas une image lisible par ce navigateur.'); img = await H.lisHeic(file); }
     finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
   }
   const w = img.width || 1024, h = img.height || 1024, k = Math.min(1, max / Math.max(w, h));

@@ -61,6 +61,8 @@ export async function faces(src) {
     return faceL.detect(resized(src, 1600)).faceLandmarks;
   } finally { busy.hide(); }
 }
+/** Ovale qui couvre un visage, dans le repère de la photo. */
+function cadreVisage(f, x, y, w, h) { const P = i => ({ x: x + f[i].x * w, y: y + f[i].y * h }), a = P(234), b = P(454), t = P(10), d = P(152), ht = Math.hypot(t.x - d.x, t.y - d.y), v = Math.max(Math.hypot(a.x - b.x, a.y - b.y), ht * .62), z = { x: (a.x + b.x + t.x + d.x) / 4, y: (a.y + b.y + t.y + d.y) / 4, w: v * 1.22, h: ht * 1.3, r: Math.atan2(t.x - d.x, d.y - t.y) }; return z; }
 /** Cadres des visages, petits compris : la photo entière puis des morceaux qui se recouvrent. */
 export async function faceBoxes(src) {
   busy.show('Recherche des visages…');
@@ -72,7 +74,7 @@ export async function faceBoxes(src) {
     let fait = 0; for (const [x, y, w, h] of plan) {
       const q = Math.min(1, 640 / Math.max(w, h)), c = mkCanvas(w * q, h * q), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, w, h, 0, 0, c.width, c.height);
       for (const f of faceL.detect(c).faceLandmarks) {
-        const P = i => ({ x: x + f[i].x * w, y: y + f[i].y * h }), a = P(234), b = P(454), t = P(10), d = P(152), ht = Math.hypot(t.x - d.x, t.y - d.y), v = Math.max(Math.hypot(a.x - b.x, a.y - b.y), ht * .62), z = { x: (a.x + b.x + t.x + d.x) / 4, y: (a.y + b.y + t.y + d.y) / 4, w: v * 1.22, h: ht * 1.3, r: Math.atan2(t.x - d.x, d.y - t.y) };
+        const z = cadreVisage(f, x, y, w, h);
         if (!out.some(o => Math.hypot(o.x - z.x, o.y - z.y) < Math.max(o.w, z.w) * .5)) out.push(z);
       }
       busy.set(null, ++fait / plan.length); await new Promise(r => setTimeout(r));
@@ -89,4 +91,21 @@ export async function segment(src, cls) {
     for (let i = 0; i < f.length; i++) { im.data[i * 4 + 3] = f[i] * 255; sum += f[i]; }
     const o = mkCanvas(k.width, k.height); o.getContext('2d').putImageData(im, 0, 0); r.close(); o._cover = sum / f.length; return o;
   } finally { busy.hide(); }
+}
+
+/* ---------- vidéo : appels directs, image par image ---------- */
+export async function pretPersonne() { const { m, fs } = await mp(); segm ||= await m.ImageSegmenter.createFromOptions(fs, { baseOptions: { modelAssetPath: '/models/selfie.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true }); }
+export async function pretVisages() { const { m, fs } = await mp(); faceL ||= await m.FaceLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: '/models/face.task', delegate: 'CPU' }, runningMode: 'IMAGE', numFaces: 6, minFaceDetectionConfidence: .4 }); }
+/** Somme de classes en masque alpha : 0 fond, 1 cheveux, 2 peau du corps, 3 visage, 4 vêtements, 5 accessoires. */
+function masqueDe(src, cls, net) {
+  const r = segm.segment(src), M = cls.map(k => r.confidenceMasks[k].getAsFloat32Array()), { width: w, height: h } = r.confidenceMasks[0], im = new ImageData(w, h); let n = 0; for (let i = 0; i < w * h; i++) { let v = 0; for (const m of M) v += m[i]; if (net) v = Math.min(1, Math.max(0, (v - .3) / .4)); im.data[i * 4 + 3] = v * 255; n += v; }
+  r.close(); const o = mkCanvas(w, h); o.getContext('2d').putImageData(im, 0, 0); o._cover = n / (w * h); return o;
+}
+export const personneVite = src => segm && masqueDe(resized(src, 512), [1, 2, 3, 4, 5], true);
+export async function parties(src, cls) { busy.show('Repérage…'); try { await pretPersonne(); return masqueDe(resized(src, 1024), cls, true); } finally { busy.hide(); } }
+/** Cadres des visages. tuile : -1 tout de suite partout ; 0 à 4, l'image entière puis un seul quart à la fois. */
+export function visagesVite(src, tuile) {
+  if (!faceL) return []; const W = src.width, H = src.height, w = W * .6, h = H * .6, Q = [[0, 0, W, H], [0, 0, w, h], [W - w, 0, w, h], [0, H - h, w, h], [W - w, H - h, w, h]], out = [];
+  for (const [x, y, a, b] of tuile < 0 ? Q : tuile ? [Q[0], Q[tuile]] : [Q[0]]) { const q = Math.min(1, 640 / Math.max(a, b)), c = mkCanvas(a * q, b * q); c.getContext('2d').drawImage(src, x, y, a, b, 0, 0, c.width, c.height); for (const f of faceL.detect(c).faceLandmarks) { const z = cadreVisage(f, x, y, a, b); z.x /= W; z.y /= H; z.w /= W; z.h /= W; if (!out.some(o => Math.hypot(o.x - z.x, o.y - z.y) < Math.max(o.w, z.w) * .5)) out.push(z); } }
+  return out;
 }

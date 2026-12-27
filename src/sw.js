@@ -8,7 +8,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method === 'POST' && u.pathname === '/partage') { e.respondWith((async () => { const f = await e.request.formData(), c = await caches.open('partage'); let i = 0; for (const x of f.getAll('photos')) if (x.size) await c.put('/partage/' + i++, new Response(x, { headers: { 'content-type': x.type } })); return Response.redirect('/?partage=1', 303); })()); return; }
   if (e.request.method !== 'GET' || e.request.headers.has('range')) return;
   if (e.request.mode === 'navigate') { e.respondWith(caches.match('/', { cacheName: 'app-' + V }).then(r => r || fetch(e.request))); return; }
-  const big = /^\/(models|ort|mp|pdf|stickers)\//.test(u.pathname);
+  const big = /^\/(models|ort|mp|mp3|heic|pdf|stickers)\//.test(u.pathname);
   e.respondWith((async () => {
     const hit = await caches.match(e.request, { ignoreVary: true }); if (hit) return hit;
     const r = await fetch(e.request); if (big && r.ok && r.status === 200) { const k = r.clone(); e.waitUntil(caches.open(BIG).then(c => c.put(e.request, k)).catch(() => {})); } return r;

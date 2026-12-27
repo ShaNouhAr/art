@@ -21,7 +21,13 @@
 - Style copié d'un projet à l'autre, palette de couleurs tirée d'une photo
 - Photo d'identité 35 × 45 mm et planche 10 × 15 cm (conformité officielle non garantie)
 - Montage vidéo à plusieurs clips : coupes, transitions, textes et stickers minutés, musique, voix off, export MP4 ou WebM
-- PDF : photos vers PDF, PDF vers JPG, fusion et découpage
+- Dans le montage : vidéo posée sur une autre, collage de 2 à 4 cases, sous-titres SRT, neuf modèles à remplir, fond vert, fond d'une personne retiré ou flouté, visages floutés avec suivi, 19 effets, coupes calées sur le rythme
+- Son : huit musiques et dix bruitages composés par Art, effets de voix, réduction du bruit de fond, export MP3
+- Conversions : vidéo vers MP4 ou GIF, image vers SVG, HEIC vers JPG
+- PDF : photos vers PDF, PDF vers JPG, fusion, découpage et compression
+- Amélioration en un clic, restauration de photos anciennes, couleurs reprises d'une autre photo, sujet accordé à son décor, maquillages, sélection du visage, des vêtements ou du ciel
+- Maquettes (t-shirt, mug, affiche, téléphone), calendriers et kit de marque
+- Sauvegarde de tous les projets dans un seul fichier, à rouvrir sur un autre appareil
 - Fond vert, polices personnelles, caractères décoratifs, un visuel décliné en plusieurs formats
 - Calques, masques, modes de fusion, recadrage et perspective
 - Export JPEG, PNG ou WebP
@@ -35,6 +41,10 @@ Depuis un navigateur Android, le lien **Installer APK** télécharge Art. L’in
 
 - **Montage** assemble vidéos et photos. Déplace la frise pour choisir l’instant, touche un clip pour le régler, garde le doigt dessus pour le déplacer, touche le bouton entre deux clips pour la transition. Textes et stickers se placent en les glissant sur l’aperçu. Tout est enregistré sur l’appareil, avec une copie des fichiers. L’export calcule chaque image : il peut prendre plus longtemps que la vidéo elle-même.
 - **Diaporama** crée un montage depuis des photos ; **Musique → Caler les photos dessus** répartit leur durée sur le morceau.
+- **Montage** retire ou floute le fond et les visages avec un modèle local. Le suivi peut manquer un visage de dos, très petit ou très incliné : vérifie la vidéo avant de la partager. L'aperçu peut saccader, l'export est calculé image par image.
+- **Convertir → Vidéo vers MP4** ne lit que les formats acceptés par le navigateur. Beaucoup de MKV et d'AVI n'en font pas partie.
+- **Sélection → Ciel** se fie à la couleur : un mur clair en haut de l'image peut être pris pour du ciel.
+- **Sauvegarde** (menu Créer ou rubrique Projets) produit un fichier `.art`. L'ouvrir n'efface rien ; si un projet existe déjà, la version la plus récente est gardée.
 - **Vidéo** ouvre un clip local. Règle le début et la fin, le format centré, le miroir, la vitesse, le son, les couleurs et le titre. Les fichiers SRT ou VTT importés sont incrustés dans la vidéo. L’export en temps réel produit un MP4 ou un WebM selon le navigateur. Garde la page visible jusqu’à la fin. Ce réglage rapide n’est pas sauvegardé : utilise **Montage** pour y revenir. **Extraire la photo** ouvre l’image affichée dans l’éditeur.
 - **Outils → Étendre IA** prolonge les bords sur un calque séparé avec MI-GAN. Fonctionne surtout sur les textures et paysages. Prévisualise avant de valider.
 - **Outils → Séparer** détache le sujet principal et reconstitue le fond sur une photo sans masque. Les zones cachées sont estimées, en particulier derrière les grands sujets.
@@ -115,7 +125,7 @@ Tout se règle dans l'application, connecté en administrateur : Administration 
 - `auth/` : le service de connexion, en Go sans dépendance
 - `nginx.conf` : fichiers statiques, chacun servi après vérification de la session
 - `tools/` : compilation et outils de test
-- `test/` : parcours Playwright (Chromium dans `/usr/bin/chromium`), par exemple `node test/montage.cjs couches` ou `node test/ajouts.cjs pdf` ; tests du service avec `go test ./...` dans `auth/`
+- `test/` : parcours Playwright (Chromium dans `/usr/bin/chromium`), par exemple `node test/montage.cjs couches`, `node test/ajouts.cjs pdf` ou `node test/vague2.cjs design` ; tests du service avec `go test ./...` dans `auth/`
 
 ## Crédits
 
@@ -124,6 +134,7 @@ Tout se règle dans l'application, connecté en administrateur : Administration 
 - [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD 3) : agrandissement
 - [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0) : visage et cheveux
 - [pdf-lib](https://pdf-lib.js.org) (MIT) et [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) : PDF
+- [lamejs](https://github.com/shijinyu/lamejs) et [libheif](https://github.com/strukturag/libheif) (LGPL 3, textes dans `static/mp3/` et `static/heic/` après compilation) : MP3 et HEIC, chargés à part et remplaçables
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT), [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT), [Phosphor](https://phosphoricons.com) (MIT), polices [Fontsource](https://fontsource.org) (OFL)
 - Photos d'exemple sur [Unsplash](https://unsplash.com) : Alexander Shustov, Roksolana Zasiadko, André Spieker, Alexey Topolyanskiy, Webvilla
 

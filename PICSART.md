@@ -43,20 +43,20 @@ Art sait déjà retoucher la peau, les rides, les cernes, les boutons, les dents
 - [ ] Appliquer des styles complets de maquillage par IA
 - [ ] Obtenir les recommandations d’un styliste virtuel
 - [x] Choisir individuellement un visage dans une photo de groupe (27 décembre 2026, test `ajouts visages`)
-- [ ] **Partiel** — Proposer plusieurs styles de beauté automatiques
+- [x] Proposer plusieurs styles de beauté automatiques (huit maquillages) (27 décembre 2026, test `vague2 photo`)
 - [ ] **Partiel** — Modifier les traits du visage par instruction écrite. Art propose des curseurs manuels.
 
 Référence — [Retouche de portraits](https://support.picsart.com/hc/en-us/articles/36107321591581-How-to-use-Retouch-in-Picsart)
 
 ## 3. Amélioration et restauration des photos
 
-- [ ] Restaurer automatiquement des photos anciennes
+- [x] Restaurer automatiquement des photos anciennes (couleurs passées, rayures, grain ; sans reconstruction par IA) (27 décembre 2026, test `vague2 photo`)
 - [ ] Coloriser des photos noir et blanc
 - [ ] Reconstruire les détails fortement pixelisés
 - [ ] Corriger le flou de mouvement
 - [ ] Supprimer automatiquement des ombres indésirables
 - [ ] Restaurer spécifiquement les visages dégradés
-- [ ] **Partiel** — Amélioration IA complète en un clic
+- [ ] **Partiel** — Amélioration IA complète en un clic. **Améliorer** corrige lumière, couleurs, netteté et grain sans modèle génératif.
 - [ ] **Partiel** — Extension générative de scènes complexes. Étendre IA utilise déjà MI-GAN pour prolonger les bords.
 - [ ] **Partiel** — Débruitage neuronal avancé. Art dispose déjà d’un réglage de débruitage.
 
@@ -66,13 +66,13 @@ Références — [Outils IA](https://picsart.com/ai/) · [Colorisation](https://
 
 Art sait sélectionner le sujet principal, détourer, inverser un masque, effacer un objet et séparer le sujet du fond reconstruit.
 
-- [ ] Sélection automatique du ciel
-- [ ] Sélection automatique des vêtements
-- [ ] Sélection automatique de la tête
-- [ ] Masque automatique du visage réutilisable pour les effets
+- [x] Sélection automatique du ciel (par couleur) (27 décembre 2026, test `vague2 zones`)
+- [x] Sélection automatique des vêtements (27 décembre 2026, test `vague2 zones`)
+- [x] Sélection automatique de la tête (27 décembre 2026, test `vague2 zones`)
+- [x] Masque automatique du visage réutilisable pour les effets (27 décembre 2026, test `vague2 zones`)
 - [ ] **Partiel** — Réutiliser la sélection des cheveux dans tous les outils
 - [ ] **Partiel** — Séparer plusieurs objets indépendants en calques au-delà du duo sujet et fond
-- [ ] **Partiel** — Harmoniser automatiquement le sujet avec un nouveau décor
+- [x] Harmoniser automatiquement le sujet avec un nouveau décor (27 décembre 2026, test `vague2 photo`)
 - [x] Suppression dédiée des fonds verts (27 décembre 2026, test `ajouts vert`)
 
 Références — [AI Select](https://picsart.com/blog/meet-ai-select-the-fastest-way-to-edit-photos/) · [Image to Layers](https://picsart.com/image-to-layers/)
@@ -101,24 +101,24 @@ Références — [Éditeur de texte](https://picsart.com/text-editor/) · [Polic
 Art ouvre un clip, permet de sélectionner un début et une fin, de recadrer, de retourner horizontalement, de modifier la vitesse, d’ajouter un titre, d’extraire une image et d’exporter en MP4 ou WebM selon le navigateur.
 
 - [x] Importer plusieurs vidéos dans un projet (27 décembre 2026, test `montage`)
-- [ ] **Partiel** — Monter sur une timeline multipiste. Textes, stickers, voix et musique ont leurs rangées ; il n’y a qu’une piste vidéo.
+- [ ] **Partiel** — Monter sur une timeline multipiste. Vidéos posées dessus, textes, stickers, sous-titres, voix et musique ont leurs rangées ; la piste principale reste unique.
 - [x] Scinder une vidéo en plusieurs segments (27 décembre 2026, test `montage edition`)
 - [x] Supprimer un passage au milieu d’un clip (27 décembre 2026, test `montage edition`)
 - [x] Fusionner plusieurs vidéos (27 décembre 2026, test `montage sorties`)
 - [x] Réorganiser les séquences par glisser-déposer (27 décembre 2026, test `montage edition`)
 - [x] Ajouter des transitions entre les clips (27 décembre 2026, test `montage sorties`)
 - [x] Lire une vidéo à l’envers (27 décembre 2026, test `montage envers`)
-- [ ] Superposer des vidéos
+- [x] Superposer des vidéos (27 décembre 2026, test `vague2 dessus`)
 - [x] Insérer des photos dans une vidéo (27 décembre 2026, test `couleurs`)
-- [ ] Créer des collages vidéo
+- [x] Créer des collages vidéo (27 décembre 2026, test `vague2 collage`)
 - [x] Poser des stickers sur une vidéo (27 décembre 2026, test `montage couches`)
 - [x] Animer le texte sur une vidéo importée (27 décembre 2026, test `montage couches`)
 - [x] Placer plusieurs textes avec leurs propres horaires et durées (27 décembre 2026, test `montage couches`)
-- [ ] Utiliser des modèles vidéo personnalisables
+- [x] Utiliser des modèles vidéo personnalisables (27 décembre 2026, test `vague2 modele`)
 - [x] Créer des diaporamas musicaux (27 décembre 2026, test `ajouts diapo`)
 - [x] Sauvegarder et rouvrir un montage vidéo (27 décembre 2026, test `montage couches`)
 - [x] Régler finement la vitesse au-delà des quatre valeurs proposées (27 décembre 2026, vitesse de ×0,1 à ×4, test `montage envers`)
-- [ ] **Partiel** — Étendre les filtres et effets vidéo
+- [ ] **Partiel** — Étendre les filtres et effets vidéo. Montage en a 19, dont neuf animés.
 - [x] Choisir précisément le format et la résolution d’export (27 décembre 2026, MP4 ou WebM, 480p à 1440p, 24 à 60 i/s, test `montage`)
 
 Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Video Studio](https://picsart.com/video-studio/) · [Video Maker](https://picsart.com/video-maker/)
@@ -130,10 +130,10 @@ Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Video 
 - [ ] Transformer une vidéo par instruction écrite
 - [ ] Générer une vidéo à partir d’un audio
 - [ ] Générer des avatars parlants
-- [ ] Supprimer automatiquement le fond d’une vidéo
-- [ ] Remplacer le fond d’une vidéo
+- [x] Supprimer automatiquement le fond d’une vidéo (27 décembre 2026, test `vague2 traits`)
+- [x] Remplacer le fond d’une vidéo (27 décembre 2026, test `vague2 traits`)
 - [ ] Effacer un objet dans une vidéo
-- [ ] Flouter les visages avec suivi automatique. Art anonymise déjà les photos.
+- [x] Flouter les visages avec suivi automatique (27 décembre 2026, test `vague2 traits`)
 - [ ] Augmenter la résolution vidéo par IA
 - [ ] Restaurer des vidéos dégradées
 - [ ] Appliquer des filtres vidéo génératifs
@@ -144,7 +144,7 @@ Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Video 
 - [ ] Générer des mouvements de caméra
 - [ ] Modifier l’éclairage d’une vidéo
 - [ ] Extraire un prompt d’une vidéo
-- [ ] Monter automatiquement plusieurs médias
+- [x] Monter automatiquement plusieurs médias (sur le rythme de la musique) (27 décembre 2026, test `vague2 rythme`)
 
 Références — [Éditeur vidéo IA](https://picsart.com/ai-video-editor/) · [Détourage vidéo](https://picsart.com/video-background-remover/) · [Suivi des visages](https://picsart.com/video-studio/face-blur/)
 
@@ -153,18 +153,18 @@ Références — [Éditeur vidéo IA](https://picsart.com/ai-video-editor/) · [
 Art conserve ou coupe la piste d’origine et incruste des sous-titres importés en SRT ou VTT.
 
 - [x] Importer sa propre musique (27 décembre 2026, test `montage couches`)
-- [ ] Parcourir une bibliothèque musicale intégrée
+- [x] Parcourir une bibliothèque musicale intégrée (huit musiques et dix bruitages synthétisés) (27 décembre 2026, test `vague2 son`)
 - [x] Ajouter une voix off (27 décembre 2026, test `ajouts diapo`)
 - [x] Régler séparément le volume des pistes (27 décembre 2026, test `montage couches`)
 - [x] Mixer plusieurs pistes audio (27 décembre 2026, test `montage couches`)
 - [x] Extraire l’audio d’une vidéo (27 décembre 2026, test `ajouts son`)
-- [ ] Convertir un MP4 en MP3
+- [x] Convertir un MP4 en MP3 (27 décembre 2026, test `ajouts son`)
 - [ ] Transcrire automatiquement la parole en sous-titres
 - [ ] Traduire automatiquement les sous-titres
 - [ ] Doubler une vidéo dans une autre langue
 - [ ] Synthétiser la parole à partir d’un texte
 - [ ] Générer des voix par IA
-- [ ] **Partiel** — Personnaliser l’apparence des sous-titres
+- [x] Personnaliser l’apparence des sous-titres (27 décembre 2026, test `vague2 srt`)
 
 Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Générateur de voix](https://picsart.com/ai-voice-generator/) · [Doublage](https://picsart.com/ai-models/seed-audio-1-5/)
 
@@ -173,12 +173,12 @@ Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Géné
 - [ ] Générateur de logos par IA
 - [ ] Générateur d’affiches par IA
 - [ ] Générateur de présentations
-- [ ] Générateur de calendriers
+- [x] Générateur de calendriers (27 décembre 2026, test `vague2 design`)
 - [ ] Générateur de modèles personnalisés
 - [ ] Générateur de stories Instagram
 - [ ] Générateur de photos de profil
-- [ ] Maquettes de produits
-- [ ] Simulation d’un visuel sur un t-shirt
+- [x] Maquettes de produits (t-shirt, mug, affiche, téléphone) (27 décembre 2026, test `vague2 design`)
+- [x] Simulation d’un visuel sur un t-shirt (27 décembre 2026, test `vague2 design`)
 - [ ] Toile infinie
 - [x] Saisie libre des dimensions exactes de la toile en pixels (27 décembre 2026, test `ajouts son`)
 - [ ] Déclinaison automatique d’un design en plusieurs variantes
@@ -237,14 +237,14 @@ Art exporte déjà en JPEG, PNG et WebP avec une limite de poids facultative pou
 - [x] JPG vers PDF (27 décembre 2026, test `ajouts pdf`)
 - [x] PNG vers PDF (27 décembre 2026, test `ajouts pdf`)
 - [x] PDF vers JPG (27 décembre 2026, test `ajouts pdf`)
-- [ ] Vectorisation PNG vers SVG
-- [ ] Conversion dédiée HEIC vers JPG
-- [ ] Conversion dédiée MOV vers MP4
-- [ ] Conversion dédiée MKV vers MP4
-- [ ] Conversion dédiée WebM vers MP4
+- [x] Vectorisation PNG vers SVG (27 décembre 2026, test `vague2 convertir`)
+- [x] Conversion dédiée HEIC vers JPG (27 décembre 2026, test `vague2 convertir`)
+- [ ] **Partiel** — Conversion dédiée MOV vers MP4, si le navigateur sait lire le fichier
+- [ ] **Partiel** — Conversion dédiée MKV vers MP4, si le navigateur sait lire le fichier
+- [x] Conversion dédiée WebM vers MP4 (27 décembre 2026, test `vague2 convertir`)
 - [x] Fusionner des PDF (27 décembre 2026, test `ajouts pdf`)
 - [x] Scinder des PDF (27 décembre 2026, test `ajouts pdf`)
-- [ ] Compresser des PDF
+- [x] Compresser des PDF (27 décembre 2026, test `vague2 fichiers`)
 - [ ] Convertir Word, Excel et PowerPoint vers PDF
 - [ ] Convertir un PDF en Word
 
@@ -257,11 +257,11 @@ Les projets d’Art restent dans le profil du navigateur. La connexion à un com
 - [ ] Sauvegarder les projets sur le serveur
 - [ ] Synchroniser les projets entre téléphone et ordinateur
 - [ ] Fournir un espace de stockage personnel en ligne
-- [ ] Accéder aux mêmes fichiers depuis plusieurs appareils
+- [ ] **Partiel** — Accéder aux mêmes fichiers depuis plusieurs appareils. **Sauvegarde** transfère tout par un fichier, sans synchronisation.
 - [ ] Gérer les ressources partagées d’une équipe
 - [ ] Créer des équipes
-- [ ] Créer des kits de marque
-- [ ] Regrouper logos, couleurs et polices d’une marque
+- [x] Créer des kits de marque (27 décembre 2026, test `vague2 design`)
+- [x] Regrouper logos, couleurs et polices d’une marque (27 décembre 2026, test `vague2 design`)
 - [ ] Gérer plusieurs identités visuelles
 - [ ] **Partiel** — Gestion des comptes et des espaces utilisateurs. Art dispose déjà d’un accès administrateur et d’une connexion Google sur liste autorisée.
 

@@ -1,0 +1,33 @@
+// Sauvegarde de tous les projets, montages, stickers et réglages dans un seul fichier, relisible sur un autre appareil.
+import { h, pill, dialog, toast, pickFiles } from './ui.js';
+import { poids, telecharge } from './fichier.js';
+
+const BASES = [['art', ['projects', 'bitmaps', 'stickers']], ['art-plus', ['montages', 'medias', 'polices']]], REGL = ['palette', 'recentColors', 'recentStickers', 'styleCopie', 'marque'], MAGIE = 'ARTSAUV1';
+const ouvreB = n => new Promise((ok, ko) => { const r = indexedDB.open(n); r.onupgradeneeded = () => { r.transaction.abort(); ko(new Error('Rien à sauvegarder.')); }; r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }), attend = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+/** Remplace les fichiers contenus dans une valeur par leur numéro dans la sauvegarde. */
+const range = (v, B) => v instanceof Blob ? (B.push(v), { $f: B.length - 1 }) : v instanceof ArrayBuffer ? (B.push(new Blob([v])), { $f: B.length - 1, b: 1 }) : ArrayBuffer.isView(v) ? (B.push(new Blob([v])), { $f: B.length - 1, b: 2 }) : Array.isArray(v) ? v.map(x => range(x, B)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, range(x, B)])) : v;
+const remet = async (v, F) => { if (Array.isArray(v)) return Promise.all(v.map(x => remet(x, F))); if (!v || typeof v !== 'object') return v; if (Number.isInteger(v.$f)) { const f = F(v.$f); return v.b ? (b => v.b === 2 ? new Uint8Array(b) : b)(await f.arrayBuffer()) : f; } return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await remet(x, F)]))); };
+export async function sauvegarde() {
+  const B = [], L = []; for (const [b, ms] of BASES) { const d = await ouvreB(b); for (const m of ms) { if (!d.objectStoreNames.contains(m)) continue; const s = d.transaction(m).objectStore(m), [vs, ks] = await Promise.all([attend(s.getAll()), attend(s.getAllKeys())]); vs.forEach((v, i) => L.push({ b, m, k: s.keyPath ? undefined : ks[i], v: range(v, B) })); } d.close(); }
+  const tete = new TextEncoder().encode(JSON.stringify({ v: 1, le: Date.now(), L, F: B.map(x => [x.size, x.type]), R: Object.fromEntries(REGL.filter(k => localStorage[k]).map(k => [k, localStorage[k]])) })), n = new DataView(new ArrayBuffer(4)); n.setUint32(0, tete.length, true); return { blob: new Blob([MAGIE, n.buffer, tete, ...B], { type: 'application/octet-stream' }), projets: L.filter(x => x.m === 'projects').length, montages: L.filter(x => x.m === 'montages').length };
+}
+async function lit(f) {
+  const t = new Uint8Array(await f.slice(0, 12).arrayBuffer()); if (new TextDecoder().decode(t.slice(0, 8)) !== MAGIE) throw new Error('Ce fichier n’est pas une sauvegarde Art.'); const n = new DataView(t.buffer).getUint32(8, true); if (12 + n > f.size) throw new Error('Sauvegarde incomplète.'); let j; try { j = JSON.parse(await f.slice(12, 12 + n).text()); } catch { throw new Error('Sauvegarde abîmée.'); } let o = 12 + n; const P = j.F.map(([s, ty]) => { const r = [o, o + s, ty]; o += s; return r; }); if (o !== f.size) throw new Error('Sauvegarde incomplète.'); return { ...j, fichier: i => f.slice(...P[i]) };
+}
+/** Ajoute le contenu d'une sauvegarde. Rien n'est effacé ; à nom égal, la version la plus récente gagne. */
+export async function restaure(f) {
+  const S = await lit(f), n = { projets: 0, montages: 0, gardes: 0 }, saute = new Set(); await import('./state.js').then(m => m.listProjects()); await import('./depot.js').then(m => m.tout('montages'));
+  const permis = new Map(BASES.map(([b, ms]) => [b, ms])), L = S.L.filter(x => permis.get(x.b)?.includes(x.m)), dbs = new Map(); for (const [b] of BASES) dbs.set(b, await ouvreB(b));
+  try {
+    for (const x of L) if (x.m === 'projects' || x.m === 'montages') { const v = await attend(dbs.get(x.b).transaction(x.m).objectStore(x.m).get(x.v.id)); if (v && (v.modified || 0) >= (x.v.modified || 0)) { saute.add(x.b + x.v.id); n.gardes++; } }
+    // Les images d'abord : un projet n'apparaît que lorsque tout ce qu'il contient est écrit.
+    L.sort((a, b) => (a.m === 'projects' || a.m === 'montages') - (b.m === 'projects' || b.m === 'montages')); for (const x of L) { const prop = x.v?.id ?? String(x.k).split('/')[0]; if (saute.has(x.b + prop)) continue; let v = await remet(x.v, S.fichier); if (v instanceof Blob) v = new Blob([await v.arrayBuffer()], { type: v.type }); else for (const k in v) if (v[k] instanceof Blob) v[k] = new Blob([await v[k].arrayBuffer()], { type: v[k].type }); const t = dbs.get(x.b).transaction(x.m, 'readwrite'), s = t.objectStore(x.m); s.keyPath ? s.put(v) : s.put(v, x.k); await new Promise((ok, ko) => { t.oncomplete = ok; t.onerror = t.onabort = () => ko(t.error?.name === 'QuotaExceededError' ? new Error('Plus assez de place sur cet appareil.') : t.error || new Error('Écriture interrompue.')); }); if (x.m === 'projects') n.projets++; if (x.m === 'montages') n.montages++; }
+  } finally { dbs.forEach(d => d.close()); }
+  for (const k of REGL) if (typeof S.R?.[k] === 'string' && !localStorage[k]) localStorage[k] = S.R[k]; return n;
+}
+const pl = (n, m) => `${n} ${m}${n > 1 ? 's' : ''}`;
+export function fenetreSauvegarde(apres) {
+  const info = h('p.meta', { role: 'status' }), occupe = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { console.error(e); info.textContent = e.message; } finally { b.disabled = false; } };
+  const s = pill('Tout sauvegarder', () => occupe(s, async () => { info.textContent = 'Préparation…'; const r = await sauvegarde(), D = new Date(); telecharge(r.blob, `Art ${D.getFullYear()}-${String(D.getMonth() + 1).padStart(2, '0')}-${String(D.getDate()).padStart(2, '0')}.art`); info.textContent = `${pl(r.projets, 'projet')} et ${pl(r.montages, 'montage')} · ${poids(r.blob.size)}`; }), { icon: 'ph:download-simple', cls: 'big solid' }), o = pill('Ouvrir une sauvegarde', async () => { const [f] = await pickFiles(false, '.art,application/octet-stream'); if (f) occupe(o, async () => { info.textContent = 'Lecture…'; const n = await restaure(f); info.textContent = `${pl(n.projets, 'projet')} et ${pl(n.montages, 'montage')} ajouté${n.projets + n.montages > 1 ? 's' : ''}` + (n.gardes ? ` · ${n.gardes} déjà à jour` : '') + '.'; apres?.(); }); }, { icon: 'ph:folder-open', cls: 'big' });
+  dialog('Sauvegarde', [h('p', {}, 'Projets, montages, stickers, polices et kit de marque tiennent dans un seul fichier. Ouvre-le dans Art sur un autre appareil pour tout retrouver.'), h('p.hint', {}, 'Ouvrir une sauvegarde n’efface rien : si un projet existe déjà, la version la plus récente est gardée.'), info], [o, s]);
+}

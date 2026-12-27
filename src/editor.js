@@ -56,12 +56,12 @@ export async function openTool(id, arg) {
 const MAIN = ['@outils', 'fx', 'portrait', 'cutout', 'text', 'stickers', 'addphoto', 'brushes', 'border', 'texture', 'draw', 'flare', 'frame', 'bubble'];
 /** Tiroir « Outils » : tout ce qui n'est pas dans la barre. */
 const SHEET = [
-  ['Photo', ['crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'fondvert', 'heal', 'hair', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
-  ['Projet', ['replay', 'style', 'palette', 'anime', 'shapes', 'qr', 'expose', 'bg', 'format']],
+  ['Photo', ['ameliore', 'crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'fondvert', 'heal', 'hair', 'restaure', 'reference', 'accorde', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
+  ['Projet', ['replay', 'style', 'palette', 'marque', 'anime', 'shapes', 'qr', 'expose', 'bg', 'format']],
 ];
 const CTX = {
-  image: ['replace', 'cutout', 'fondvert', 'separate', 'mask', 'freecut', 'cropshape', 'adjust', 'looks', 'fx', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
-  slot: ['replace', 'swap', 'adjust', 'looks', 'fx', 'cutout', 'select', 'motion', 'disperse', 'erase', 'portrait', 'heal', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
+  image: ['replace', 'cutout', 'fondvert', 'separate', 'mask', 'freecut', 'cropshape', 'ameliore', 'adjust', 'looks', 'fx', 'accorde', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'restaure', 'reference', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
+  slot: ['replace', 'swap', 'ameliore', 'adjust', 'looks', 'fx', 'cutout', 'select', 'motion', 'disperse', 'erase', 'portrait', 'heal', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
   text: ['edit', 'bubble', 'font', 'unicode', 'color', 'textstyle', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
   shape: ['shapefill', 'shapeline', 'shapes', 'anime', '|', 'shadow', 'blend'],
   flare: ['flare', 'blend', 'mask', 'anime'],
