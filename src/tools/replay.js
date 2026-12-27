@@ -74,7 +74,7 @@ async function apercu(steps, src) {
   try { for (const e of steps) if (e.k !== 'cut') await JOUE[e.k](d, b, e); return renderDoc(d, 264 / Math.max(d.w, d.h), { full: 'proxy' }); } finally { for (const k of usedBitmaps(d)) bitmaps.delete(k); }
 }
 
-def({ id: 'replay', label: 'Replay', icon: 'ph:play-circle', needs: 'image', async open(l0) {
+def({ id: 'replay', label: 'Replay', icon: 'ph:play-circle', needs: 'image', async open(l0, arg) {
   if (l0.slot || ed.doc.collage) return toast('Le Replay marche sur une photo, pas sur un collage.');
   const base = clone(ed.doc), miens = await liste().catch(e => { console.error(e); return []; }); let cur = null, steps = [], non = new Set(), tour = 0, mort = false;
   const src = (() => { const p = proxy(l0.bmp), q = Math.min(p.width, p.height), c = mkCanvas(264, 264); c.getContext('2d').drawImage(p, (p.width - q) / 2, (p.height - q) / 2, q, q, 0, 0, 264, 264); return c; })();
@@ -89,7 +89,7 @@ def({ id: 'replay', label: 'Replay', icon: 'ph:play-circle', needs: 'image', asy
   const box = h('.pzone'), cartes = h('.pzone'), chips = [], cs = [];
   const marqueEtape = i => chips.forEach((c, j) => { c.classList.toggle('joue', i === j); if (i === j) reveal(c); }), etat = () => chips.forEach((c, i) => c.setAttribute('aria-pressed', String(!non.has(i))));
   const montre = () => { chips.length = 0; if (!cur) return box.replaceChildren(h('p.hint', {}, 'Choisis une recette : ses étapes se rejouent sur ta photo.')); steps.forEach((e, i) => chips.push(h('button.step', { type: 'button', onclick: () => { non.has(i) ? non.delete(i) : non.add(i); etat(); joue(false).catch(err => toast(err.message)); } }, h('i', {}, icon('ph:check')), e.n))); etat();
-    box.replaceChildren(rail(chips, 'pills'), h('.row', {}, pill('Rejouer', () => joue(true), { icon: 'ph:arrow-clockwise' }), !cur.f && pill('Supprimer', () => { const d = dialog('Supprimer cette recette ?', h('p', {}, `« ${cur.n} » sera effacée de cet appareil. Les projets ne changent pas.`), [pill('Garder', () => d.close(), { cls: 'big' }), pill('Supprimer', async () => { d.close(); await wait((await st('readwrite')).delete(cur.id)); miens.splice(miens.findIndex(m => m.id === cur.id), 1); cur = null; peint(); montre(); }, { cls: 'big danger' })]); }, { icon: 'ph:trash' }))); };
+    box.replaceChildren(rail(chips, 'pills'), h('.row', {}, pill('Rejouer', () => joue(true), { icon: 'ph:arrow-clockwise' }), cur.club && pill('Garder ce Replay', async e => { const b = e.currentTarget; await importeReplay(cur.n, cur.steps); b.disabled = true; toast('Replay gardé.'); }, { icon: 'ph:download-simple' }), !cur.f && !cur.club && pill('Supprimer', () => { const d = dialog('Supprimer cette recette ?', h('p', {}, `« ${cur.n} » sera effacée de cet appareil. Les projets ne changent pas.`), [pill('Garder', () => d.close(), { cls: 'big' }), pill('Supprimer', async () => { d.close(); await wait((await st('readwrite')).delete(cur.id)); miens.splice(miens.findIndex(m => m.id === cur.id), 1); cur = null; peint(); montre(); }, { cls: 'big danger' })]); }, { icon: 'ph:trash' }))); };
   const choisit = async r => { cur = r; steps = r.f ? r.s() : r.steps; non = new Set(); cs.forEach(([id, b]) => b.classList.toggle('on', id === r.id)); montre(); await joue(true); };
   const garde = async () => {
     const b = base.layers.find(l => l.id === l0.id); busy.show('Lecture des étapes…'); let s; try { s = await etapes(base, b); } finally { busy.hide(); } if (!s.length) return toast('Rien à rejouer : ajoute d’abord un filtre, un effet, un texte…');
@@ -99,7 +99,7 @@ def({ id: 'replay', label: 'Replay', icon: 'ph:play-circle', needs: 'image', asy
     const plus = h('button.card', { type: 'button', onclick: garde }, h('span.cplus', {}, icon('ph:plus')), h('span.lb', {}, 'Garder')), m = miens.map(r => { const c = mkCanvas(132, 132); fileToCanvas(r.thumb).then(t => { const q = Math.min(t.width, t.height); c.getContext('2d').drawImage(t, (t.width - q) / 2, (t.height - q) / 2, q, q, 0, 0, 132, 132); }).catch(console.error); return mk(r, c); });
     const f = FOURNIS.map(r => { const c = mkCanvas(132, 132), x = c.getContext('2d'); x.drawImage(src, 0, 0, 132, 132); r.f = true; file = file.then(async () => { if (mort) return; const a = await apercu(r.s(), src); x.clearRect(0, 0, 132, 132); x.drawImage(a, 0, 0, 132, 132); }).catch(console.error); return mk(r, c); }); cartes.replaceChildren(rail([plus, ...m, ...f], 'cards')); };
   let file = new Promise(r => setTimeout(r, 60));
-  startTool({ title: 'Replay', body(el) { el.append(box, cartes); peint(); montre(); }, done: () => { mort = true; fit(); }, async apply() { if (!cur) return; tour++; await joue(false); } });
+  startTool({ title: 'Replay', body(el) { el.append(box, cartes); peint(); montre(); if (arg?.steps) choisit({ id: 'club', club: true, n: arg.n, steps: arg.steps }).catch(e => { console.error(e); toast(e.message); }); }, done: () => { mort = true; fit(); }, async apply() { if (!cur) return; tour++; await joue(false); } });
 } });
 
 // Seules les étapes sans médias personnels peuvent circuler dans le Club.

@@ -69,12 +69,11 @@ function panel(moi) {
   dialog('Administration', [seg([{ id: 'comptes', label: 'Comptes' }, { id: 'google', label: 'Google' }, { id: 'local', label: 'Compte local' }], 'comptes', voir), corps]); voir('comptes');
 }
 
-/** Ajoute les boutons de compte avant `ref`. Sans réseau, rien ne s'affiche et l'application continue. */
-export async function initCompte(ref) {
-  if (!navigator.onLine) { window.addEventListener('online', () => initCompte(ref), { once: true }); return; }
-  let moi; try { moi = await api('GET', 'moi'); } catch { return; } if (!moi?.email && !moi?.local) return;
-  if (moi.admin) ref.before(btn('Administration', 'ph:gear-six', () => panel(moi), 'ibtn'));
-  ref.before(btn('Ton compte', 'ph:user-circle', () => { const esp = h('.pzone'), d = dialog('Ton compte', [h('p', {}, 'Connecté avec ', h('b', {}, moi.local ? 'le compte administrateur local' : moi.email), '.'), esp], [
-    !moi.local && pill('Fermer mes autres sessions', async () => { try { await api('POST', 'deconnecter'); toast('Les autres appareils sont déconnectés.'); } catch (x) { toast(x.message); } }, { cls: 'big' }),pill('Se déconnecter', async () => { d.close(); try { await api('POST', 'sortie'); await quitter(); } catch (x) { toast(x.message); } }, { cls: 'big', icon: 'ph:sign-out' })]);
-    api('GET', 'espace').then(x => esp.replaceChildren(h('dl.esp', {}, [['Rôle', x.admin ? 'Administrateur' : 'Membre'], x.nom && ['Nom', x.nom], ['Pseudo du Club', x.usage.pseudo || 'Aucun'], !x.local && ['Accès', x.fin ? 'jusqu’au ' + new Date(new Date(x.fin) - 1).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : 'sans fin'], ['Coffre', coffre(x.usage, x.quota)], ['Publications', publis(x.usage)]].filter(Boolean).flatMap(([a, c]) => [h('dt', {}, a), h('dd', {}, c)])), h('i.jauge', {}, h('b', { style: { width: Math.min(100, 100 * x.usage.coffre / x.quota) + '%' } })))).catch(() => {}); }, 'ibtn'));
+/** Compte connecté, ou null sans serveur. */
+export async function moiCompte() { if (!navigator.onLine) return null; try { const m = await api('GET', 'moi'); return m?.email || m?.local ? m : null; } catch { return null; } }
+export const ouvreAdmin = panel;
+export function ouvreCompte(moi) {
+  const esp = h('.pzone'), d = dialog('Ton compte', [h('p', {}, 'Connecté avec ', h('b', {}, moi.local ? 'le compte administrateur local' : moi.email), '.'), esp], [
+    !moi.local && pill('Fermer mes autres sessions', async () => { try { await api('POST', 'deconnecter'); toast('Les autres appareils sont déconnectés.'); } catch (x) { toast(x.message); } }, { cls: 'big' }), pill('Se déconnecter', async () => { d.close(); try { await api('POST', 'sortie'); await quitter(); } catch (x) { toast(x.message); } }, { cls: 'big', icon: 'ph:sign-out' })]);
+  api('GET', 'espace').then(x => esp.replaceChildren(h('dl.esp', {}, [['Rôle', x.admin ? 'Administrateur' : 'Membre'], x.nom && ['Nom', x.nom], ['Pseudo du Club', x.usage.pseudo || 'Aucun'], !x.local && ['Accès', x.fin ? 'jusqu’au ' + new Date(new Date(x.fin) - 1).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : 'sans fin'], ['Coffre', coffre(x.usage, x.quota)], ['Publications', publis(x.usage)]].filter(Boolean).flatMap(([a, c]) => [h('dt', {}, a), h('dd', {}, c)])), h('i.jauge', {}, h('b', { style: { width: Math.min(100, 100 * x.usage.coffre / x.quota) + '%' } })))).catch(() => {});
 }

@@ -195,6 +195,13 @@ export async function lisProjet(id) {
   }
   return p.doc;
 }
+/** Point de départ d'une édition, avec ses images, pour pouvoir y revenir. */
+export const depart = d => ({ neuf: !d.modified, doc: clone(d), bm: [...usedBitmaps(d)].map(k => [k, bitmaps.get(k)]).filter(x => x[1]) });
+export async function revient(o) {
+  await saving; if (o.neuf) { clearTimeout(saveT); ed.doc = null; return deleteProject(o.doc.id); }
+  for (const [k, c] of o.bm) { bitmaps.set(k, c); if (await wait((await st('bitmaps')).getKey(o.doc.id + '/' + k)) === undefined) saved.delete(c); }
+  ed.doc = clone(o.doc); await saveNow();
+}
 export async function openProject(id) { loadDoc(await lisProjet(id)); }
 /** Modifie la fiche d'un projet enregistré. */
 export async function etatProjet(id, f) { if (ed.doc?.id === id) { f(ed.doc); ed.hist.forEach(f); } const p = await wait((await st('projects')).get(id)); if (!p) return; f(p.doc); await wait((await st('projects', 'readwrite')).put(p)); }

@@ -8,7 +8,7 @@ require('../tools/t.cjs').run(async T => {
   await T.tool('Bordure');
   await T.ok();
   await p.waitForTimeout(1600);
-  await p.click('[aria-label="Accueil"]');
+  await T.sort();
   await p.waitForSelector('.pth');
   await c.setOffline(true);
   await p.reload();

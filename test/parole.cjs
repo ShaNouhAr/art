@@ -20,14 +20,14 @@ require('../tools/t.cjs').run(async T => {
     await p.waitForFunction(()=>!document.querySelector('.dlg[open]:not(.mtg):not(.sort)') || document.querySelector('.dlg[open]:not(.mtg):not(.sort) footer .solid:enabled'),null,{timeout:150000});
     if (await d.count()) throw Error(await d.innerText());
   };
-  await T.pick('.hero .act:has(b:text-is("Montage"))',__dirname+'/../static/samples/1.jpg');
+  await T.act('Montage',__dirname+'/../static/samples/1.jpg');
   await p.waitForFunction(()=>window.__mtg && __mtg.p.clips.length && document.querySelector('.mvide').hidden);
-  await onglet('Voix off'); await ouvre('Voix de synthèse');
+  await onglet('Audio'); await onglet('Voix off'); await ouvre('Voix de synthèse');
   await p.fill('[aria-label="Texte à lire"]','Bonjour tout le monde, bienvenue à Paris.');
   await p.selectOption('select[aria-label="Voix"]','pierre');
   await lance();
   assert.equal(await p.evaluate(()=>__mtg.p.voix.length),1);
-  await onglet('Sous-titres'); await ouvre('Transcrire'); await lance();
+  await p.click('.mpan [aria-label="Retour"]'); await onglet('Sous-titres'); await ouvre('Transcrire'); await lance();
   const ligne = ()=>p.evaluate(()=>__mtg.p.sous.L[0]);
   const fr = await ligne(); console.log(fr); assert.match(fr.txt,/bonjour/i);
   await p.evaluate(()=>__mtg.p.sous.dec=.2);

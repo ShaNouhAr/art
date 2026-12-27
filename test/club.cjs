@@ -72,6 +72,12 @@ const url=process.argv[2],cookies=JSON.parse(process.env.ART_FIXTURES);
  await C.p.reload();await C.p.click('.nav .plus');await C.p.click('.act:has(b:text-is("Club Art"))');await C.go('Publier');await C.go('Utiliser ce projet');await C.p.waitForSelector('dialog[aria-label=Publier] canvas');await C.fill('Titre','Copie projet');await C.go('Publier');await C.p.waitForSelector('.clubTitre:has-text("Copie projet")');
  await A.go('Découvrir');await A.p.waitForTimeout(400);await A.p.screenshot({path:__dirname+'/out/club.png'});
  assert.equal(await A.p.evaluate(async()=> (await (await fetch('/auth/club/coffre?etat')).json()).taille),0);
+ // Accueil : fil du Club, cloche, « Refaire » un Replay sur sa photo ; Découvrir : créateurs ; Profil.
+ const q=B.p;last=q;await q.goto(url+'/');await q.waitForSelector('.fil .post');await q.waitForTimeout(500);await q.screenshot({path:__dirname+'/out/8-accueil.png'});assert(await q.isVisible('.cloche'));
+ const [ch]=await Promise.all([q.waitForEvent('filechooser'),q.click('.post:has-text("Cadre rouge") .pill:text-is("Refaire")')]);await ch.setFiles(__dirname+'/../static/samples/1.jpg');await q.waitForSelector('.phead h2:text-is("Replay")');await q.waitForSelector('.pill:has-text("Garder ce Replay")');await q.waitForTimeout(900);await q.screenshot({path:__dirname+'/out/8-refaire.png'});await q.click('.phead .txt');await q.waitForTimeout(400);await q.click('.top .txt');await q.waitForSelector('#home:not([hidden])');
+ await q.click('[data-go=decouvrir]');await q.click('[data-p=createurs]');await q.locator('.gen').first().click();await q.waitForSelector('.clubZone h3');await q.keyboard.press('Escape');await q.waitForTimeout(300);
+ await q.click('[data-go=profil]');await q.waitForSelector('.ligne[aria-label="Club Art"]');await q.screenshot({path:__dirname+'/out/8-profil.png'});await q.click('.profil .pill:text-is("Voir")');await q.waitForSelector('.clubZone h3');await q.keyboard.press('Escape');await q.waitForTimeout(300);await q.click('.cloche');await q.waitForSelector('.clubTabs [aria-pressed=true]:text-is("Activité")');
+ console.log('accueil, Refaire, créateurs, profil et cloche OK');
  console.log('sauvegarde, synchronisation entre appareils, isolation OK');assert.deepEqual(errs,[]);
  }catch(e){if(last){console.log((await last.locator('dialog[open]').allTextContents()).join(' ').slice(-420));await last.screenshot({path:'/tmp/art5.okzT/erreur.png'})}console.log(errs);throw e}finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

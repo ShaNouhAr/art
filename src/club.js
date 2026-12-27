@@ -30,10 +30,41 @@ async function fichier(id){
 function confirme(t,texte,n,fn){
  const d=dialog(t,h('p',{},texte),[action('Annuler',()=>d.close()),action(n,async()=>{await fn();d.close();},true)]);
 }
-export async function club({ouvre,actualise,selection,lien}={}){
+/** Nouvelles pour u : abonnements, commentaires, réponses, prix et campagnes, les plus récentes d'abord. */
+function notesDe(S,u){
+ const notes=[],nom=id=>S.profils[id]?.Nom||'Créateur',suit=k=>!!S.abos?.[k];
+ for(const [id,b] of entries(S.billets)){
+  const com=b.Commentaires||[];
+  if(b.Auteur!==u&&(suit(b.Auteur)||b.Tags?.some(suit)))notes.push([b.Date,id,nom(b.Auteur)+' a publié '+b.Titre]);
+  if(b.Auteur===u&&S.groupes[b.Groupe]?.Gagnant===id)notes.push([b.Date,id,'🏆 Prix reçu · '+b.Titre]);
+  for(const m of com)if(m.Auteur!==u&&(b.Auteur===u||com.find(x=>x.ID===m.Parent)?.Auteur===u))notes.push([m.Date,id,nom(m.Auteur)+' sur '+b.Titre+' · '+m.Texte]);
+ }
+ for(const [a,txt] of nouvellesCampagnes(S,u,nom))notes.push([a,'',txt]);
+ return notes.sort((a,b)=>b[0]-a[0]);
+}
+/** Ce que l'accueil et le profil montrent du Club. Échoue sans serveur ou sans réseau. */
+export async function apercuClub(){
+ const S=await (await appel()).json(),u=S.moi,lu=Number(localStorage['clubLu-'+u]||0);
+ const L=entries(S.billets).filter(([,b])=>S.groupes[b.Groupe]?.Genre!=='equipe').sort((a,b)=>b[1].Date-a[1].Date);
+ return {u,profil:S.profils[u],nonLus:notesDe(S,u).filter(([a])=>a>lu).length,
+  posts:L.map(([id,b])=>({id,titre:b.Titre,genre:label[b.Genre],image:b.Mime?img(id):'',auteur:S.profils[b.Auteur]?.Nom||'Créateur',par:b.Auteur,verbe:b.Mime?'Remixer':b.Genre==='replay'?'Refaire':'Essayer',b})),
+  createurs:entries(S.profils).filter(([id])=>id!==u).map(([id,p])=>({id,nom:p.Nom,bio:p.Bio||'',n:L.filter(([,b])=>b.Auteur===id).length}))};
+}
+/** Refait une création sur ses propres photos : image à remixer, Replay ou recette. */
+export async function refaire(p,{ouvre,recette}){
+ if(p.b.Mime)return ouvre([await fichier(p.id)]);
+ if(p.b.Genre==='replay'){
+  const steps=partageReplay(p.b.Etapes);if(!steps.length)throw Error('Aucune étape compatible.');
+  const f=await pickFiles(false);if(f.length)await ouvre(f,'replay',{n:p.titre,steps});
+  return;
+ }
+ if(!recettesLocales().some(r=>r.nom===p.titre))recoisRecette(p.titre,p.b.Etapes);
+ recette();
+}
+export async function club({ouvre,actualise,selection,lien,vue,par,publie}={}){
  const zone=h('.clubZone'),nav=h('.clubNav'),etat=h('p.meta',{role:'status'},'Chargement…');
  const d=dialog(selection?'Ressources du Club':'Club Art',[nav,etat,zone]);d.classList.add('club');
- let S,u,onglet=selection?'Bibliothèque':'Découvrir',groupe='',auteur='',filtre='',recherche='',focus=lien||'',tour=0;
+ let S,u,onglet=vue||(selection?'Bibliothèque':'Découvrir'),groupe='',auteur=par||'',filtre='',recherche='',focus=lien||'',tour=0;
  const nom=id=>S.profils[id]?.Nom||'Créateur';
  const retour=()=>affiche(onglet);
  const suit=k=>!!S.abos?.[k];
@@ -238,17 +269,7 @@ export async function club({ouvre,actualise,selection,lien}={}){
   q.oninput=filtreType.onchange=extrait;
   zone.append(q,people,filtreType,grid);extrait();
  }
- function activite(){
-  const notes=[];
-  for(const [id,b] of liste()){
-   const com=b.Commentaires||[];
-   if(b.Auteur!==u&&(suit(b.Auteur)||b.Tags?.some(suit)))notes.push([b.Date,id,nom(b.Auteur)+' a publié '+b.Titre]);
-   if(b.Auteur===u&&S.groupes[b.Groupe]?.Gagnant===id)notes.push([b.Date,id,'🏆 Prix reçu · '+b.Titre]);
-   for(const m of com)if(m.Auteur!==u&&(b.Auteur===u||com.find(x=>x.ID===m.Parent)?.Auteur===u))notes.push([m.Date,id,nom(m.Auteur)+' sur '+b.Titre+' · '+m.Texte]);
-  }
-  for(const [a,txt] of nouvellesCampagnes(S,u,nom))notes.push([a,'',txt]);
-  return notes.sort((a,b)=>b[0]-a[0]);
- }
+ const activite=()=>notesDe(S,u);
  async function coffre(t){
   const et=await (await appel('coffre?etat',{headers:{'X-Art-Compte':u}})).json();
   if(t!==tour)return;
@@ -308,5 +329,6 @@ export async function club({ouvre,actualise,selection,lien}={}){
   d.querySelector('.dbody').scrollTop=0;
   const active=bar.querySelector('[aria-pressed=true]');if(active)bar.scrollLeft=Math.max(0,active.offsetLeft-bar.offsetLeft-30);
  }
- try{await charge();peint();}catch{etat.textContent='Le Club est disponible sur une instance Art connectée avec le serveur à jour.';}
+ d.onclosed=()=>actualise?.();
+ try{await charge();if(par==='moi')auteur=u;peint();if(publie)publier();}catch{etat.textContent='Le Club est disponible sur une instance Art connectée avec le serveur à jour.';}
 }

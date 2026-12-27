@@ -37,7 +37,7 @@ export async function newCollage(files) {
   relayout(d); loadDoc(d);
 }
 export function miniLayout(cs, w = 44, hh = 44, g = 2.5) { return h('i.mini', { style: { width: w + 'px', height: hh + 'px' } }, cs.map(c => h('b', { style: { left: c.x * (w + g) + 'px', top: c.y * (hh + g) + 'px', width: c.w * (w + g) - g + 'px', height: c.h * (hh + g) - g + 'px' } }))); }
-def({ id: 'layout', label: 'Grille', icon: 'ph:layout', open() {
+def({ id: 'layout', label: 'Disposition', icon: 'ph:layout', open() {
   startTool({ title: 'Grille', compare: false, body(el) {
     const box = h('.pzone'), slots = () => ed.doc.layers.filter(l => l.slot); let n = slots().length;
     const setN = k => { const s = slots(), rest = ed.doc.layers.filter(l => !l.slot); s.sort((a, b) => !!b.bmp - !!a.bmp); while (s.length < k) s.push(newLayer('image', { name: 'Case ' + (s.length + 1), slot: true, bmp: null })); if (s.length > k && s[k]?.bmp) toast('Des photos ont été retirées : annule pour les retrouver.'); ed.doc.layers = [...s.slice(0, k), ...rest]; };

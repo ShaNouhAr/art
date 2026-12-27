@@ -8,8 +8,14 @@ exports.run=async(fn,o={})=>{const b=await chromium.launch({executablePath:'/usr
   pick:async(sel,files)=>{const [f]=await Promise.all([p.waitForEvent('filechooser'),typeof sel==='string'?p.click(sel):sel()]);await f.setFiles(files)},
   open:async n=>{await T.pick('.drop',T.ph(n));await p.waitForSelector('#editor:not([hidden])');await p.waitForTimeout(500)},
   // Cherche l'outil dans la barre, sinon dans le tiroir « Outils ».
-  tool:async l=>{const f=r=>p.locator(r+' .round',{has:p.locator('.lb',{hasText:new RegExp('^'+l+'$')})}).first();let e=f('.dock');if(!await e.count()){await p.click('[data-id="@outils"]');await p.waitForTimeout(250);e=f('.sheet')}await e.click();await p.waitForTimeout(400)},
-  ok:async()=>{await p.click('.phead .ok');await p.waitForTimeout(400)},
+  tool:async l=>{const f=(r,n=l)=>p.locator(r+' .round',{has:p.locator('.lb',{hasText:new RegExp('^'+n+'$')})}).first(),D='.dock>.rail';let e=f(D);
+   if(l==='Retouche'||!await e.count()&&/^(Boutons|Cheveux)$/.test(l)){await f(D,'Retouche').click();await p.waitForTimeout(150);e=f(D,l==='Retouche'?'Visage':l)}
+   if(!await e.count()){await p.click('[data-id="@outils"]');await p.waitForTimeout(250);e=f('.sheet')}await e.click();await p.waitForTimeout(400)},
+  // Ouvre une création : depuis l'accueil si elle y est, sinon par l'écran Créer et sa recherche.
+  act:async(n,files)=>{n={'Montage modèle':'Modèle'}[n]||n;let q=n==='Montage'?'.drop2':`.hero .act:has(b:text-is("${n}"))`;if(!await p.locator(q).count()){await p.click('.nav .plus');q=`.crp .act:has(b:text-is("${n}"))`;if(!await p.locator(q).count())await p.fill('.crp .search',n)}return files?T.pick(q,files):p.click(q)},
+  // Quitte l'éditeur en gardant le projet.
+  sort:async()=>{await p.click('.top .txt');await p.waitForTimeout(250);const g=p.locator('.dlg .pill:has-text("Garder dans Drive")');if(await g.count())await g.click()},
+  ok:async()=>{if(await p.locator('#editor.tooling').count())await p.click('.phead .ok');await p.waitForTimeout(400)},
   st:()=>p.evaluate(()=>{const{ed}=__art;return{w:ed.doc.w,h:ed.doc.h,sel:ed.sel,hi:ed.hi,layers:ed.doc.layers.map(l=>({...l})),tool:!!ed.tool}}),
   // Moyenne d'une zone de l'image finale (fractions)
   px:(x,y,w=.04)=>p.evaluate(([x,y,w])=>{const d=__art.ed.doc,c=__art.renderDoc(d,Math.min(1,400/Math.max(d.w,d.h)),{full:'proxy'}),n=Math.max(1,Math.round(w*c.width)),i=c.getContext('2d').getImageData(Math.round(x*c.width-n/2),Math.round(y*c.height-n/2),n,n).data;const s=[0,0,0,0];for(let k=0;k<i.length;k++)s[k%4]+=i[k];return s.map(v=>Math.round(v/(i.length/4)))},[x,y,w])};

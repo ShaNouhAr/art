@@ -28,7 +28,7 @@ require('../tools/t.cjs').run(async T=>{
  console.log(nom,v);assert(Math.abs(v[0]/v[1]-r)<.04&&v[2]>50000);
  }
  if(W==='camera'||W==='clip'){
- await T.pick('.hero .act:has(b:text-is("Montage"))',W==='clip'?__dirname+'/out/src-a.webm':PH(1));await p.waitForSelector('.mclip');await p.waitForTimeout(700);await p.locator('.mclip').first().click();
+ await T.act('Montage',W==='clip'?__dirname+'/out/src-a.webm':PH(1));await p.waitForSelector('.mclip');await p.waitForTimeout(700);await p.locator('.mclip').first().click();
  const image=t=>p.evaluate(async t=>{await __mtg.L.va(t);await new Promise(r=>setTimeout(r,350));const c=document.querySelector('.mcv');const a=document.createElement('canvas');a.width=a.height=40;const x=a.getContext('2d');x.drawImage(c,0,0,40,40);return Array.from(x.getImageData(0,0,40,40).data).filter((_,i)=>i%4!==3)},t);
  const somme=a=>a.reduce((x,y)=>x+y,0);
  await p.click('[data-o=camera]');await clic('Vers la droite');await p.waitForTimeout(400);const a=await image(.1),b=await image(2.7);if(W==='camera')assert(a.some((v,i)=>Math.abs(v-b[i])>10));
@@ -38,8 +38,8 @@ require('../tools/t.cjs').run(async T=>{
  
  }
  if(W==='ressources'){
- await p.click('[data-go=modeles]');await clic('Événements');assert.equal(await p.locator('.tpls figure:visible').count(),4);await clic('Rétro');assert.equal(await p.locator('.tpls figure:visible').count(),3);await clic('Tous');
- assert.equal(await p.locator('.fmtb:visible').count()>=18,true);
+ await p.click('[data-go=decouvrir]');await clic('Événements');assert.equal(await p.locator('.tpls figure:visible').count(),4);await clic('Rétro');assert.equal(await p.locator('.tpls figure:visible').count(),3);await clic('Tous');
+ await p.click('.nav .plus');await p.click('.crp .act:has(b:text-is("Toile vierge"))');await p.waitForSelector('.fmtg .fmtb');assert.equal(await p.locator('.fmtg .fmtb:visible').count()>=18,true);await p.reload();await p.waitForSelector('.nav .plus');
  const n=await p.evaluate(async()=>{for(const t of __art.TEMPLATES.slice(-4)){const d=await __art.buildTemplate(t);if(!d.layers.length||!__art.renderDoc(d,.2).width)throw Error(t.n)}return __art.TEMPLATES.length});assert(n>=16);
  await p.click('[data-go=accueil]');await T.open('p1015');
  for(const [id,noms] of [['bg',['Marées','Damier ondulé','Vinyle','Éclipse']],['frame',['Viseur','Perles','Piste','Rubans']],['texture',['Lin','Reflets d’eau','Stries','Orbites']]]){

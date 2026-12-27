@@ -78,15 +78,16 @@ export const card = (n, cv, fn) => { const b = h('button.card', { type: 'button'
 export function lazy(jobs) { let i = 0, dead = false; const step = () => { if (dead) return; const t = performance.now(); while (i < jobs.length && performance.now() - t < 14) jobs[i++](); if (i < jobs.length) setTimeout(step, 8); }; setTimeout(step, 30); return () => dead = true; }
 
 def({ id: 'looks', label: 'Filtres', icon: 'ph:circles-three', needs: 'image', dot: () => !!target()?.lut, open(l0, arg) {
-  const L = live(l0); let cat = 1, stop;
+  const L = live(l0); let cat = 1, stop, ouvert = false;
   startTool({ title: 'Filtres', done: () => stop?.(), body(el) {
     const src = thumbSrc(l0), box = h('.pzone'), d = dial({ label: 'Intensité', min: 0, max: 100, def: 100, value: (L().lut?.a ?? 1) * 100, unit: ' %', oninput: v => { if (L().lut) { L().lut.a = v / 100; setMoving(true); refresh(); } }, onchange: () => setMoving(false) });
+    d.hidden = true;
     const paint = () => {
-      stop?.(); const jobs = [], cards = [], set = id => { L().lut = id ? { id, a: 1 } : null; d.set(100); d.classList.toggle('off', !id); mark(); refresh(); };
+      stop?.(); const jobs = [], cards = [], set = id => { if (id && (L().lut?.id || null) === id) { ouvert = !ouvert; d.hidden = !ouvert; return; } ouvert = false; d.hidden = true; L().lut = id ? { id, a: 1 } : null; d.set(100); d.classList.toggle('off', !id); mark(); refresh(); };
       const mark = () => cards.forEach(([id, c]) => { const on = (L().lut?.id || null) === id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
       const add = (id, n, f) => { const c = document.createElement('canvas'); c.width = c.height = 132; const x = c.getContext('2d'); x.drawImage(src, 0, 0); if (f) jobs.push(() => { x.clearRect(0, 0, 132, 132); x.drawImage(run(src, [lutPass(id, f, 1)]), 0, 0); }); const k = card(n, c, () => { set(id); reveal(k); }); cards.push([id, k]); };
       add(null, 'Original'); LOOKS.filter(f => cat < 2 || f.cat === cat - 1).forEach(f => add(f.id, f.n, f.f));
-      const r = rail(cards.map(c => c[1]), 'cards'); box.replaceChildren(r); mark(); stop = lazy(jobs); requestAnimationFrame(() => { const c = cards.find(c => c[0] === (L().lut?.id || null)); c && c[0] && reveal(c[1]); });
+      const r = rail(cards.map(c => c[1]), 'cards'); cards.forEach(([id, c]) => c.classList.toggle('reg', !!id)); box.replaceChildren(r); mark(); stop = lazy(jobs); requestAnimationFrame(() => { const c = cards.find(c => c[0] === (L().lut?.id || null)); c && c[0] && reveal(c[1]); });
     };
     if (arg) { L().lut = { id: arg, a: 1 }; refresh(); }
     el.append(d, box, cats(['Effets', ...LOOKCAT], cat, i => { if (!i) return openTool('fx'); cat = i; paint(); })); d.classList.toggle('off', !L().lut); paint();
@@ -106,21 +107,21 @@ export function fxCtl(ctl, e, maj) {
 def({ id: 'curves', label: 'Courbes', icon: 'ph:chart-line-up', open: () => openTool('adjust', 'curve') });
 def({ id: 'tilt', label: 'Miniature', icon: 'ph:cube-focus', open: () => openTool('fx', 'tilt') });
 def({ id: 'fx', label: 'Effets', icon: 'ph:magic-wand', needs: 'image', dot: () => !!target()?.efx?.length, open(l0, arg) {
-  const L = live(l0), list = () => L().efx || (L().efx = []); let cat = 0, stop, cur = null;
+  const L = live(l0), list = () => L().efx || (L().efx = []); let cat = 0, stop, cur = null, ouvert = false;
   startTool({ title: 'Effets', done: () => stop?.(), apply: () => { if (!L().efx?.length) L().efx = null; }, body(el) {
     const src = thumbSrc(l0), box = h('.pzone'), ctl = h('.ctl'), applied = h('.applied');
     function controls() {
       ctl.replaceChildren(); applied.replaceChildren(); const e = list()[cur];
-      if (list().length) applied.append(...list().map((x, i) => h('span.chip', { class: i === cur ? 'on' : '' }, h('button', { type: 'button', onclick: () => { cur = i; controls(); } }, FX.find(f => f.id === x.id).n), h('button', { type: 'button', 'aria-label': 'Retirer', onclick: () => { list().splice(i, 1); cur = list().length ? Math.min(cur, list().length - 1) : null; controls(); refresh(); mark(); } }, icon('ph:x')))), list().length < 4 && h('button.chip.add', { type: 'button', title: 'Cumuler un autre effet', onclick: () => { cur = null; controls(); mark(); } }, icon('ph:plus'), 'Cumuler'));
+      if (list().length) applied.append(...list().map((x, i) => h('span.chip', { class: i === cur ? 'on' : '' }, h('button', { type: 'button', onclick: () => { ouvert = cur !== i || !ouvert; cur = i; controls(); mark(); } }, FX.find(f => f.id === x.id).n), h('button', { type: 'button', 'aria-label': 'Retirer', onclick: () => { list().splice(i, 1); cur = list().length ? Math.min(cur, list().length - 1) : null; controls(); refresh(); mark(); } }, icon('ph:x')))), list().length < 4 && h('button.chip.add', { type: 'button', title: 'Cumuler un autre effet', onclick: () => { cur = null; controls(); mark(); } }, icon('ph:plus'), 'Cumuler'));
       if (!e) { ctl.append(h('p.hint', {}, list().length ? 'Choisis un effet à ajouter par-dessus.' : 'Choisis un effet.')); return; }
-      fxCtl(ctl, e, refresh);
+      if (ouvert) fxCtl(ctl, e, refresh); else if (!localStorage.fxAide) ctl.append(h('p.hint', {}, 'Touche encore l’effet pour le régler.'));
     }
     let cards = []; const mark = () => cards.forEach(([id, c]) => { const on = list()[cur]?.id === id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
     const paint = () => {
       stop?.(); const jobs = []; cards = [];
       FX.filter(f => f.cat === cat).forEach(f => { const c = document.createElement('canvas'); c.width = c.height = 132; const x = c.getContext('2d'); x.drawImage(src, 0, 0); jobs.push(() => { try { const o = run(big, fxPasses({ id: f.id, p: {} })); x.clearRect(0, 0, 132, 132); x.drawImage(o, 0, 0, 132, 132); } catch (e) { console.error(e); } });
-        const k = card(f.n, c, () => { const e = { id: f.id, p: {} }; if (cur == null) { list().push(e); cur = list().length - 1; } else list()[cur] = e; controls(); mark(); reveal(k); refresh(); }); cards.push([f.id, k]); });
-      box.replaceChildren(rail(cards.map(c => c[1]), 'cards')); mark(); stop = lazy(jobs);
+        const k = card(f.n, c, () => { if (list()[cur]?.id === f.id) { ouvert = !ouvert; localStorage.fxAide = 1; return controls(); } ouvert = false; const e = { id: f.id, p: {} }; if (cur == null) { list().push(e); cur = list().length - 1; } else list()[cur] = e; controls(); mark(); reveal(k); refresh(); }); cards.push([f.id, k]); });
+      box.replaceChildren(rail(cards.map(c => c[1]), 'cards fxr')); mark(); stop = lazy(jobs);
     };
     const big = document.createElement('canvas'); big.width = big.height = 264; big.getContext('2d').drawImage(src, 0, 0, 264, 264);
     if (list().length) { cur = list().length - 1; cat = FX.find(f => f.id === list()[cur].id).cat; }

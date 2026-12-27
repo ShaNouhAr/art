@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 require('../tools/t.cjs').run(async T=>{
  const p=T.p;
- await T.pick('.act:has-text("Vidéo")',process.env.CLIP||__dirname+'/out/anim.mp4');
+ await T.act('Clip',process.env.CLIP||__dirname+'/out/anim.mp4');
  await p.waitForTimeout(1000);
  console.log(await p.locator('.clip .hint').innerText());
  await p.click('.clip button:text("Carré")');
