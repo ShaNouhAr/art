@@ -42,13 +42,22 @@ Depuis un navigateur Android, le lien **Installer APK** télécharge Art. L’in
 - **Montage** assemble vidéos et photos. Déplace la frise pour choisir l’instant, touche un clip pour le régler, garde le doigt dessus pour le déplacer, touche le bouton entre deux clips pour la transition. Textes et stickers se placent en les glissant sur l’aperçu. Tout est enregistré sur l’appareil, avec une copie des fichiers. L’export calcule chaque image : il peut prendre plus longtemps que la vidéo elle-même.
 - **Diaporama** crée un montage depuis des photos ; **Musique → Caler les photos dessus** répartit leur durée sur le morceau.
 - **Montage** retire ou floute le fond et les visages avec un modèle local. Le suivi peut manquer un visage de dos, très petit ou très incliné : vérifie la vidéo avant de la partager. L'aperçu peut saccader, l'export est calculé image par image.
-- **Convertir → Vidéo vers MP4** ne lit que les formats acceptés par le navigateur. Beaucoup de MKV et d'AVI n'en font pas partie.
+- **Convertir → MOV vers MP4** et **MKV vers MP4** recopient l'image et le son sans perte quand un MP4 les accepte (H.264, HEVC, AAC, AC-3…), sinon ils les recodent. ProRes et le son DTS ne passent pas dans un navigateur. **Vidéo vers MP4**, pour les autres formats, dépend de ce que le navigateur sait lire.
 - **Sélection → Ciel** se fie à la couleur : un mur clair en haut de l'image peut être pris pour du ciel.
 - **Sauvegarde** (menu Créer ou rubrique Projets) produit un fichier `.art`. L'ouvrir n'efface rien ; si un projet existe déjà, la version la plus récente est gardée.
 - **Vidéo** ouvre un clip local. Règle le début et la fin, le format centré, le miroir, la vitesse, le son, les couleurs et le titre. Les fichiers SRT ou VTT importés sont incrustés dans la vidéo. L’export en temps réel produit un MP4 ou un WebM selon le navigateur. Garde la page visible jusqu’à la fin. Ce réglage rapide n’est pas sauvegardé : utilise **Montage** pour y revenir. **Extraire la photo** ouvre l’image affichée dans l’éditeur.
 - **Outils → Étendre IA** prolonge les bords sur un calque séparé avec MI-GAN. Fonctionne surtout sur les textures et paysages. Prévisualise avant de valider.
 - **Outils → Séparer** détache le sujet principal et reconstitue le fond sur une photo sans masque. Les zones cachées sont estimées, en particulier derrière les grands sujets.
 - **Exporter → Poids maximal** cherche la meilleure qualité JPEG ou WebP sous la limite en Ko, en conservant les dimensions choisies.
+
+- **Montage → Pistes** ajoute jusqu'à cinq pistes de clips, chacune avec son départ, sa place, son opacité et son volume.
+- **Vidéo pro** (15 métiers) et **Format créateur** (8 formats) composent un montage à partir de tes clips et de tes textes. Un champ vide n'apparaît pas, aucun avis n'est inventé.
+- **Pub avec personnage** anime un présentateur dessiné autour de ton produit. **Studio marketing** prépare un calendrier de publications : visuels, textes à relire, tableur et agenda dans un ZIP.
+- **Outils → Zone active** limite réglages, filtres, effets et retouches aux cheveux, au visage, aux vêtements, au ciel ou à une zone tracée. Un recadrage ou un pivot fige d'abord le résultat.
+- **Outils → Morceaux** sépare en calques ce qui est posé sur un fond transparent ou uni, ou ce que tu entoures.
+- **Collage libre** place 2 à 20 photos entières selon 14 compositions. **Banque libre** propose 148 photos CC0 et 20 vidéos CC0 ou du domaine public.
+- **Club → Campagnes** gère un brief, les candidatures, les livraisons et la validation. Art ne transporte jamais d'argent : le paiement se fait ailleurs et chaque côté le confirme.
+- **Administration → Comptes** règle le nom, la taille du coffre, la date de fin, la suspension et l'effacement des données en ligne d'un compte.
 
 ## Réutiliser une retouche
 
@@ -115,6 +124,8 @@ Il faut Node.js.
 
 ```sh
 cd tools && npm ci && cd ..
+node tools/polices.mjs   # 365 polices, 11 Mo, une seule fois
+node tools/banque.mjs    # photos et vidéos libres, une seule fois
 node tools/build.mjs --dev
 node tools/serve.mjs dev 4173
 ```
@@ -190,6 +201,7 @@ Tout se règle dans l'application, connecté en administrateur : Administration 
 - [pdf-lib](https://pdf-lib.js.org) (MIT) et [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) : PDF
 - [lamejs](https://github.com/shijinyu/lamejs) et [libheif](https://github.com/strukturag/libheif) (LGPL 3, textes dans `static/mp3/` et `static/heic/` après compilation) : MP3 et HEIC, chargés à part et remplaçables
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT), [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT), [Phosphor](https://phosphoricons.com) (MIT), polices [Fontsource](https://fontsource.org) (OFL)
+- Banque libre : photos de [StockSnap](https://stocksnap.io) (CC0), vidéos de [Wikimedia Commons](https://commons.wikimedia.org) (CC0 ou domaine public) ; auteur et source de chaque média dans `src/banque.json`
 - Photos d'exemple sur [Unsplash](https://unsplash.com) : Alexander Shustov, Roksolana Zasiadko, André Spieker, Alexey Topolyanskiy, Webvilla
 
 ## Licence

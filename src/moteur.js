@@ -25,7 +25,9 @@ function lumiere(x,c) {
 export const dureeClip = c => (c.b - c.a) / c.v;
 /** Instant de début de chaque clip, transitions déduites. */
 export function plan(p) {
-  const L = []; let t = 0; p.clips.forEach((c, i) => { const d = dureeClip(c), av = L[i - 1], tr = av && c.tr?.id ? Math.min(c.tr.d, av.d / 2, d / 2) : 0; t -= tr; L.push({ c, t, d, tr }); t += d; }); return { L, duree: t };
+  const L = []; let t = 0; p.clips.forEach((c, i) => { const d = dureeClip(c), av = L[i - 1], tr = av && c.tr?.id ? Math.min(c.tr.d, av.d / 2, d / 2) : 0; t -= tr; L.push({ c, t, d, tr }); t += d; });
+  // Pistes en plus : chacune a sa propre suite de clips, son départ et sa place dans l'image.
+  const P = (p.pistes || []).map(q => { const s = plan({ clips: q.clips }); return { q, L: s.L.map(e => ({ ...e, t: e.t + q.t })), duree: q.t + s.duree }; }); return { L, P, fin: t, duree: Math.max(t, ...P.filter(s => s.L.length).map(s => s.duree)) };
 }
 /** Un élément suit la durée du montage quand il n'a pas de fin propre. */
 export const actif = (e, t) => t >= e.t && t < e.t + e.d;
@@ -35,11 +37,14 @@ export const tempsBoucle = (k, tl) => k.dur ? (k.a || 0) + Math.max(0, tl) % Mat
 /** Images nécessaires à l'instant t : {o (porte id et média), s (instant dans la source), v, inv, joue}. */
 export function besoins(p, pl, t, avance = 0) {
   const L = [], met = (e, tl, joue) => { const c = e.c; if (c.cases) for (const k of c.cases) L.push({ o: k, s: tempsBoucle(k, tl), v: 1, joue }); else L.push({ o: c, s: tempsSource(c, tl), v: c.v, inv: c.inv, joue }); };
+  for (const s of pl.P || []) if (!s.q.cache) { for (const e of actifsPiste(s, t)) met(e, t - e.t, true); const N = avance && s.L.find(e => e.t > t && e.t - t < avance); if (N) met(N, 0, false); }
   const A = actifs(pl, t); for (const e of A) met(e, t - e.t, true); const P = avance && pl.L[pl.L.indexOf(A.at(-1)) + 1]; if (P && P.t - t < avance) met(P, 0, false);
   for (const e of p.elems) if (e.type === 'video') { if (actif(e, t)) L.push({ o: e, s: tempsBoucle(e, t - e.t), v: 1, joue: true }); else if (avance && e.t > t && e.t - t < avance) L.push({ o: e, s: e.a || 0, v: 1, joue: false }); } return L;
 }
 /** Tous les médias cités par un montage. */
-export const cites = p => new Set([...p.clips, ...p.clips.flatMap(c => c.cases || []), ...p.elems, ...p.voix, p.musique, ...[...p.clips, ...p.elems].flatMap(c => [c.fond, c.vert?.fond])].map(o => o?.m).filter(Boolean));
+/** Clips de toutes les pistes. */
+export const tousClips = p => [...p.clips, ...(p.pistes || []).flatMap(q => q.clips)];
+export const cites = p => new Set([...tousClips(p), ...tousClips(p).flatMap(c => c.cases || []), ...p.elems, ...p.voix, p.musique, ...[...tousClips(p), ...p.elems].flatMap(c => [c.fond, c.vert?.fond])].map(o => o?.m).filter(Boolean));
 /** Découpes d'un collage, en fractions de l'image. */
 export const GRILLES = { 2: [['cote', 'Côte à côte', [[0, 0, .5, 1], [.5, 0, .5, 1]]], ['pile', 'Empilées', [[0, 0, 1, .5], [0, .5, 1, .5]]], ['grande', 'Une grande', [[0, 0, 2 / 3, 1], [2 / 3, 0, 1 / 3, 1]]]], 3: [['cote', 'Côte à côte', [[0, 0, 1 / 3, 1], [1 / 3, 0, 1 / 3, 1], [2 / 3, 0, 1 / 3, 1]]], ['pile', 'Empilées', [[0, 0, 1, 1 / 3], [0, 1 / 3, 1, 1 / 3], [0, 2 / 3, 1, 1 / 3]]], ['grande', 'Une grande', [[0, 0, .6, 1], [.6, 0, .4, .5], [.6, .5, .4, .5]]], ['haut', 'Grande en haut', [[0, 0, 1, .6], [0, .6, .5, .4], [.5, .6, .5, .4]]]], 4: [['quatre', 'Quatre', [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5]]], ['pile', 'Empilées', [0, 1, 2, 3].map(i => [0, i / 4, 1, 1 / 4])], ['cote', 'Côte à côte', [0, 1, 2, 3].map(i => [i / 4, 0, 1 / 4, 1])], ['grande', 'Une grande', [[0, 0, .67, 1], [.67, 0, .33, 1 / 3], [.67, 1 / 3, .33, 1 / 3], [.67, 2 / 3, .33, 1 / 3]]]] };
 export function dims(p, medias, court) {
@@ -92,15 +97,25 @@ function poseElement(x, W, H, e, t, medias, fini, image) {
   if (e.type === 'sticker') { const im = imageSticker(e, medias, fini); if (im) x.drawImage(im, -B.w / 2, -B.h / 2, B.w, B.h); x.restore(); return; }
   if (e.style === 'bloc') { x.fillStyle = e.c2 || '#111214'; x.beginPath(); x.roundRect(-B.w / 2, -B.h / 2, B.w, B.h, s * .22); x.fill(); }
   let reste = a === 'machine' ? Math.floor(tl * 18) + 1 : Infinity; x.font = police(e, s); x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  B.L.forEach((l, j) => { const larg = x.measureText(l).width, u = [...l], v = u.slice(0, Math.max(0, reste)).join(''); reste -= u.length; if (!v) return; const px = -larg / 2, py = (j - (B.L.length - 1) / 2) * s * 1.2; if (e.style === 'contour') { x.strokeStyle = e.c2 || '#111214'; x.lineWidth = s * .16; x.strokeText(v, px, py); } else if (e.style !== 'bloc') { x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = s * .14; x.shadowOffsetY = s * .03; } x.fillStyle = e.c || '#fff'; x.fillText(v, px, py); x.shadowColor = 'transparent'; });
+  B.L.forEach((l, j) => { const larg = x.measureText(l).width, u = [...l], v = u.slice(0, Math.max(0, reste)).join(''); reste -= u.length; if (!v) return; const px = -larg / 2, py = (j - (B.L.length - 1) / 2) * s * 1.2; if (e.style === 'contour') { x.strokeStyle = e.c2 || '#111214'; x.lineWidth = s * .16; x.strokeText(v, px, py); } else if (e.style !== 'bloc' && e.style !== 'net') { x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = s * .14; x.shadowOffsetY = s * .03; } x.fillStyle = e.c || '#fff'; x.fillText(v, px, py); x.shadowColor = 'transparent'; });
   x.restore();
 }
 /** Dessine l'instant t. image(clip) rend {src, w, h} ou null. */
 export function dessine(x, W, H, p, pl, t, image, medias, fini) {
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, W, H); const n = actifs(pl, t), un = e => g => e.c.cases ? poseCollage(g, W, H, e.c, image) : poseClip(g, W, H, e.c, image(e.c, t), t - e.t);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.fillStyle = '#000'; x.fillRect(0, 0, W, H); const n = t > pl.fin + .04 && pl.duree > pl.fin ? [] : actifs(pl, t), un = e => g => e.c.cases ? poseCollage(g, W, H, e.c, image) : poseClip(g, W, H, e.c, image(e.c, t), t - e.t);
   if (n.length > 1) transition(x, W, H, n[1].c.tr.id, clamp((t - n[1].t) / n[1].tr, 0, 1), un(n[0]), un(n[1])); else if (n.length) un(n[0])(x);
+  for (const s of pl.P || []) if (!s.q.cache) posePiste(x, W, H, s, t, image);
   for (const e of p.elems) if (actif(e, t)) poseElement(x, W, H, e, t, medias, fini, e => image(e, t));
   if (p.sous) { const s = p.sous, u = t - (s.dec || 0), l = s.L.find(l => u >= l.a && u < l.b); if (l) poseElement(x, W, H, { type: 'texte', x: .5, r: 0, anim: '', ...s.st, txt: l.txt, t: 0, d: 1e6 }, 1, medias); }
+}
+const actifsPiste = (s, t) => s.L.filter(e => t >= e.t && t < e.t + e.d).slice(-2);
+/** Places toutes prêtes d'une piste, en fractions de l'image : x, y, largeur, hauteur. */
+export const PLACES = [['plein', 'Plein cadre', [0, 0, 1, 1]], ['haut', 'Moitié haute', [0, 0, 1, .5]], ['bas', 'Moitié basse', [0, .5, 1, .5]], ['gauche', 'Moitié gauche', [0, 0, .5, 1]], ['droite', 'Moitié droite', [.5, 0, .5, 1]], ['hg', 'Coin haut gauche', [.03, .03, .36, .36]], ['hd', 'Coin haut droit', [.61, .03, .36, .36]], ['bg', 'Coin bas gauche', [.03, .61, .36, .36]], ['bd', 'Coin bas droit', [.61, .61, .36, .36]], ['bande', 'Bandeau central', [0, .3, 1, .4]]];
+const toiles = [];
+function posePiste(x, W, H, s, t, image) {
+  const q = s.q, n = actifsPiste(s, t); if (!n.length) return; const [a, b, l, h] = (PLACES.find(z => z[0] === q.place) || PLACES[0])[2], w = Math.max(2, Math.round(W * l)), g = Math.max(2, Math.round(H * h)), c = toiles[0] ||= mkCanvas(2, 2); if (c.width !== w || c.height !== g) { c.width = w; c.height = g; }
+  const y = c.getContext('2d'), un = e => k => e.c.cases ? poseCollage(k, w, g, e.c, image) : poseClip(k, w, g, e.c, image(e.c, t), t - e.t); y.setTransform(1, 0, 0, 1, 0, 0); y.globalAlpha = 1; y.clearRect(0, 0, w, g); n.length > 1 ? transition(y, w, g, n[1].c.tr.id, clamp((t - n[1].t) / n[1].tr, 0, 1), un(n[0]), un(n[1])) : un(n[0])(y);
+  x.save(); x.globalAlpha = q.op ?? 1; x.globalCompositeOperation = q.fusion || 'source-over'; if (l < .5) { x.beginPath(); x.roundRect(a * W, b * H, w, g, Math.min(w, g) * .06); x.clip(); } x.drawImage(c, a * W, b * H); x.restore();
 }
 export function actifs(pl, t) { const a = pl.L.filter(e => t >= e.t && t < e.t + e.d).slice(-2); return a.length || !pl.L.length ? a : [pl.L.at(-1)]; }
 
@@ -111,6 +126,7 @@ export function pistes(p, pl, medias) {
   const coupe = (c, m, a, b, vit, inv) => { const net = c.net && m.net, k = [c.m, a, b, vit, !!inv, !!net, c.vfx || ''].join(); let r = coupes.get(k); if (!r) { r = morceau(net || m.buf, a, b, vit, inv); if (!r) return null; r = effetVoix(r, c.vfx); coupes.set(k, r); while (coupes.size > 32) coupes.delete(coupes.keys().next().value); } return r; };
   const enBoucle = (k, t, d, vol, fe, fs) => { const m = medias.get(k.m); if (!m?.buf || !vol || !k.dur) return; const b = coupe(k, m, k.a || 0, Math.max((k.a || 0) + .1, k.dur - .01), 1); if (b) out.push({ buf: b, t, dur: d, vol, fe, fs, boucle: d > b.duration }); };
   pl.L.forEach((e, i) => { const c = e.c, m = medias.get(c.m), fe = Math.max(e.tr, .008), fs = Math.max(pl.L[i + 1]?.tr || 0, .008); if (c.cases) return c.cases.forEach(k => enBoucle(k, e.t, e.d, (k.vol ?? 1) * v.clips, fe, fs)); if (!m?.buf || !c.vol || !v.clips) return; const b = coupe(c, m, c.a, c.b, c.v, c.inv); if (b) out.push({ buf: b, t: e.t, dur: Math.min(e.d, b.duration), vol: c.vol * v.clips, fe, fs }); });
+  for (const s of pl.P || []) { const V = (s.q.vol ?? 1) * v.clips; if (V && !s.q.cache) s.L.forEach((e, i) => { const c = e.c, m = medias.get(c.m), fe = Math.max(e.tr, .008), fs = Math.max(s.L[i + 1]?.tr || 0, .008); if (c.cases) return c.cases.forEach(k => enBoucle(k, e.t, e.d, (k.vol ?? 1) * V, fe, fs)); if (!m?.buf || !c.vol) return; const b = coupe(c, m, c.a, c.b, c.v, c.inv); if (b) out.push({ buf: b, t: e.t, dur: Math.min(e.d, b.duration), vol: c.vol * V, fe, fs }); }); }
   for (const e of p.elems) if (e.type === 'video') enBoucle(e, e.t, Math.min(e.d, pl.duree - e.t), (e.vol ?? 1) * v.clips, .008, .008);
   const u = p.musique, m = u && medias.get(u.m); if (m?.buf && v.musique) { const a = Math.min(u.a || 0, m.buf.duration - .05), k = 'mus' + u.m + a; let b = coupes.get(k); if (!b) coupes.set(k, b = morceau(m.buf, a, m.buf.duration)); if (b) out.push({ buf: b, t: 0, dur: u.boucle ? pl.duree : Math.min(pl.duree, b.duration), vol: v.musique, fe: .02, fs: Math.min(u.fin ?? 1.5, pl.duree / 3), boucle: u.boucle }); }
   for (const o of p.voix) { const m = medias.get(o.m), vol = v.voix * (o.vol ?? 1); if (!m?.buf || !vol) continue; const b = o.net || o.vfx ? coupe(o, m, 0, m.buf.duration, 1) : m.buf; if (b) out.push({ buf: b, t: o.t, dur: Math.min(b.duration, Math.max(0, pl.duree - o.t)), vol, fe: .005, fs: .02 }); }
@@ -140,16 +156,16 @@ export async function cale(v, s) {
 
 /* ---------- export ---------- */
 const NIV = [[3600, 108000, '1f'], [8192, 245760, '28'], [8704, 522240, '2a'], [36864, 983040, '33'], [36864, 2073600, '34']];
-async function codecVideo(f, w, h, fps, debit) {
+export async function codecVideo(f, w, h, fps, debit) {
   if (!window.VideoEncoder) return null; const mb = Math.ceil(w / 16) * Math.ceil(h / 16), niv = (NIV.find(n => mb <= n[0] && mb * fps <= n[1]) || NIV.at(-1))[2], base = { width: w, height: h, bitrate: debit, framerate: fps, latencyMode: 'realtime' };
   const L = f === 'mp4' ? ['6400', '4d00', '42e0', '4200'].map(p => ({ ...base, codec: 'avc1.' + p + niv, avc: { format: 'avc' } })) : [{ ...base, codec: 'vp09.00.41.08', id: 'V_VP9' }, { ...base, codec: 'vp8', id: 'V_VP8' }];
   for (const c of L) if (await VideoEncoder.isConfigSupported(c).then(r => r.supported, () => false)) return c; return null;
 }
-async function codecSon(f) {
-  if (!window.AudioEncoder) return null; const b = { sampleRate: HZ, numberOfChannels: 2 }, L = [{ ...b, codec: 'opus', bitrate: 160000, _: ['opus', 960] }]; if (f === 'mp4') L.unshift({ ...b, codec: 'mp4a.40.2', bitrate: 160000, _: ['aac', 1024] });
+export async function codecSon(f, sampleRate = HZ, numberOfChannels = 2) {
+  if (!window.AudioEncoder) return null; const b = { sampleRate, numberOfChannels }, L = [{ ...b, codec: 'opus', bitrate: 160000, _: ['opus', 960] }]; if (f === 'mp4') L.unshift({ ...b, codec: 'mp4a.40.2', bitrate: 160000, _: ['aac', 1024] });
   for (const { _, ...c } of L) if (await AudioEncoder.isConfigSupported(c).then(r => r.supported, () => false)) return { c, codec: _[0], pas: _[1] }; return null;
 }
-const DESC = d => d && new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
+export const DESC = d => d && new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0));
 const direct = f => window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && (f === 'mp4' ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,opus', 'video/mp4'] : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']).find(t => MediaRecorder.isTypeSupported(t));
 /** Formats que ce navigateur sait écrire. */
 export async function formats() { const o = []; for (const f of ['mp4', 'webm']) if (await codecVideo(f, 1280, 720, 30, 5e6) || direct(f)) o.push(f); return o; }
@@ -191,9 +207,9 @@ export async function filme(o, prog, stop) {
   } finally { if (enc.state !== 'closed') enc.close(); }
 }
 /** Polices, stickers et sons prêts avant de lire ou d'exporter. */
-export async function prepare(p, medias) { await Promise.all([...p.elems.map(e => e.type === 'texte' ? loadFont(e.f || 'Onest', e.w || 700) : e.svg && (imageSticker(e, medias), images.get(e.svg).pret)), ...[...medias.values()].map(m => m.son), p.sous && loadFont(p.sous.st.f, p.sous.st.w), pretTraits([...p.clips, ...p.elems])]); await pretsSons(p, medias); }
+export async function prepare(p, medias) { await Promise.all([...p.elems.map(e => e.type === 'texte' ? loadFont(e.f || 'Onest', e.w || 700) : e.svg && (imageSticker(e, medias), images.get(e.svg).pret)), ...[...medias.values()].map(m => m.son), p.sous && loadFont(p.sous.st.f, p.sous.st.w), pretTraits([...tousClips(p), ...p.elems])]); await pretsSons(p, medias); }
 /** Sons débruités, calculés une fois par média. */
-export async function pretsSons(p, medias) { for (const o of [...p.clips, ...p.elems, ...p.voix]) { const m = o.net && medias.get(o.m); if (m?.buf && !m.net) m.net = await (m.netP ||= debruite(m.buf)); } }
+export async function pretsSons(p, medias) { for (const o of [...tousClips(p), ...p.elems, ...p.voix]) { const m = o.net && medias.get(o.m); if (m?.buf && !m.net) m.net = await (m.netP ||= debruite(m.buf)); } }
 /** Secours pour les navigateurs sans codage direct : le montage est filmé pendant qu'il joue. */
 async function enDirect(p, medias, o, pl, ps, w, h, debit, prog, stop) {
   const type = direct(o.f); if (!type) throw new Error('Ce navigateur ne sait pas écrire ce format.'); const c = mkCanvas(w, h), dest = new AudioContext({ sampleRate: HZ }), sortie = dest.createMediaStreamDestination(), L = lecteur(p, medias, c, { ctx: dest, sortie }); let cache = false; const vu = () => { cache ||= document.hidden; }; document.addEventListener('visibilitychange', vu);
@@ -221,7 +237,7 @@ export function lecteur(p, medias, cv, o = {}) {
   Object.assign(E, {
     peint, suit, async va(n) { t = clamp(n, 0, Math.max(0, pl.duree - .001)); if (joue) { E.pause(); await E.joue(); } else { suit(); peint(); } },
     change() { pl = plan(p); t = Math.min(t, Math.max(0, pl.duree - .001)); if (joue) E.pause(); suit(); peint(); },
-    async joue() { if (joue || !pl.L.length) return; const j = ++jeton; if (!ctx) { ctx = new AudioContext({ sampleRate: HZ }); } const reprise = ctx.resume().catch(() => {}); await prepare(p, medias); if (o.ctx || ctx.state !== 'running') await Promise.race([reprise, new Promise(r => setTimeout(r, 400))]); if (j !== jeton || mort) return; if (t >= pl.duree - .05) t = 0;
+    async joue() { if (joue || !(pl.duree > 0)) return; const j = ++jeton; if (!ctx) { ctx = new AudioContext({ sampleRate: HZ }); } const reprise = ctx.resume().catch(() => {}); await prepare(p, medias); if (o.ctx || ctx.state !== 'running') await Promise.race([reprise, new Promise(r => setTimeout(r, 400))]); if (j !== jeton || mort) return; if (t >= pl.duree - .05) t = 0;
       if (!dest) { dest = ctx.createDynamicsCompressor(); reglerLimiteur(dest); dest.connect(o.sortie || ctx.destination); } parCtx = ctx.state === 'running'; base = t; joue = true; const ps = E.muet ? [] : pistes(p, pl, medias); h0 = (parCtx ? ctx.currentTime : performance.now() / 1000) + .06; coupe = parCtx ? programme(ctx, dest, ps, t, h0) : null; E.onjoue?.(); E.onetat?.(true); boucle(); },
     pause() { jeton++; if (!joue) return; joue = false; cancelAnimationFrame(raf); coupe?.(); coupe = null; S.pause(); E.onetat?.(false); },
     ferme() { E.pause(); mort = true; S.ferme(); if (!o.ctx) ctx?.close(); },

@@ -262,25 +262,33 @@ func (s *service) changerLocal(w http.ResponseWriter, r *http.Request, c compte)
 
 func (s *service) voirListe(w http.ResponseWriter, _ *http.Request, c compte) {
 	type ligne struct {
-		Email  string    `json:"email"`
-		Admin  bool      `json:"admin"`
-		Moi    bool      `json:"moi,omitempty"`
-		Ajoute time.Time `json:"ajoute"`
+		Email    string     `json:"email"`
+		Admin    bool       `json:"admin"`
+		Moi      bool       `json:"moi,omitempty"`
+		Ajoute   time.Time  `json:"ajoute"`
+		Nom      string     `json:"nom"`
+		Suspendu bool       `json:"suspendu"`
+		Quota    int64      `json:"quota"`
+		Fin      *time.Time `json:"fin"`
+		Vu       *time.Time `json:"vu"`
+		Usage    *usage     `json:"usage"`
 	}
-	out := []ligne{}
+	out, ids := []ligne{}, []string{}
 	s.mu.RLock()
 	for _, x := range s.liste {
-		out = append(out, ligne{x.Email, x.Admin, !c.Local && x.Email == c.Email, x.Ajoute})
+		out = append(out, ligne{x.Email, x.Admin, !c.Local && x.Email == c.Email, x.Ajoute, x.Nom, x.Suspendu, x.quota(), x.Fin, x.Vu, nil})
+		ids = append(ids, s.idClub(x))
 	}
 	s.mu.RUnlock()
+	m := s.usages(ids)
+	for i, u := range ids {
+		out[i].Usage = m[u]
+	}
 	repondre(w, 200, out)
 }
 
 func (s *service) changerListe(w http.ResponseWriter, r *http.Request, c compte) {
-	var d struct {
-		Email string
-		Admin bool
-	}
+	var d reglage
 	if !lire(w, r, &d) {
 		return
 	}
@@ -293,7 +301,7 @@ func (s *service) changerListe(w http.ResponseWriter, r *http.Request, c compte)
 		erreur(w, 409, "Tu ne peux pas retirer tes propres droits.")
 		return
 	}
-	code, msg := s.appliquer(r.Method, m, d.Admin)
+	code, msg := s.appliquer(r.Method, m, d)
 	if code != 0 {
 		erreur(w, code, msg)
 		return
@@ -301,18 +309,21 @@ func (s *service) changerListe(w http.ResponseWriter, r *http.Request, c compte)
 	s.voirListe(w, r, c)
 }
 
-func (s *service) appliquer(methode, m string, admin bool) (int, string) {
+func (s *service) appliquer(methode, m string, d reglage) (int, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	l, n, vu := make([]entree, 0, len(s.liste)+1), norme(m), false
+	l, n, vu, retire := make([]entree, 0, len(s.liste)+1), norme(m), false, ""
 	for _, x := range s.liste {
 		if norme(x.Email) == n {
 			vu = true
 			if methode == "DELETE" {
+				retire = s.idClub(x)
 				continue
 			}
 			if methode == "PATCH" {
-				x.Admin = admin
+				if msg := d.pose(&x); msg != "" {
+					return 400, msg
+				}
 			}
 		}
 		l = append(l, x)
@@ -325,11 +336,22 @@ func (s *service) appliquer(methode, m string, admin bool) (int, string) {
 	case methode == "POST" && len(l) >= maxListe:
 		return 409, "La liste est pleine."
 	case methode == "POST":
-		l = append(l, entree{ID: alea()[:12], Email: m, Ajoute: time.Now().UTC().Truncate(time.Second)})
+		x := entree{ID: alea()[:12], Email: m, Ajoute: time.Now().UTC().Truncate(time.Second)}
+		d.Admin, d.Suspendu = nil, nil
+		if msg := d.pose(&x); msg != "" {
+			return 400, msg
+		}
+		l = append(l, x)
 	}
 	if err := s.enregistrer(l); err != nil {
 		log.Print("liste : ", err)
 		return 500, "La liste n’a pas pu être enregistrée."
+	}
+	if retire != "" && d.Donnees {
+		if err := s.club.oublie(retire); err != nil {
+			log.Print("club : ", err)
+			return 500, "L’accès est retiré, mais ses données en ligne n’ont pas pu être effacées."
+		}
 	}
 	return 0, ""
 }

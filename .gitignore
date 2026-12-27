@@ -27,6 +27,7 @@ node_modules/
 /static/ort/
 /static/pdf/
 /static/stickers/
+/static/banque/
 # Brouillons
 /refs/
 /test/out/

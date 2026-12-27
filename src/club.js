@@ -5,6 +5,7 @@ import { fileToCanvas,toBlob,resized,saveSticker,myStickers,listProjects,lisProj
 import { sauvegarde,restaure } from './sauvegarde.js';
 import { poids } from './fichier.js';
 import { recettesLocales,recetteClub,recoisRecette,ETAPES } from './serie.js';
+import { campagnesClub,nouvellesCampagnes } from './campagnes-club.js';
 import { replaysLocaux,partageReplay,importeReplay } from './tools/replay.js';
 
 const base='/auth/club/', img=id=>base+'?image='+encodeURIComponent(id);
@@ -245,6 +246,7 @@ export async function club({ouvre,actualise,selection,lien}={}){
    if(b.Auteur===u&&S.groupes[b.Groupe]?.Gagnant===id)notes.push([b.Date,id,'🏆 Prix reçu · '+b.Titre]);
    for(const m of com)if(m.Auteur!==u&&(b.Auteur===u||com.find(x=>x.ID===m.Parent)?.Auteur===u))notes.push([m.Date,id,nom(m.Auteur)+' sur '+b.Titre+' · '+m.Texte]);
   }
+  for(const [a,txt] of nouvellesCampagnes(S,u,nom))notes.push([a,'',txt]);
   return notes.sort((a,b)=>b[0]-a[0]);
  }
  async function coffre(t){
@@ -253,7 +255,7 @@ export async function club({ouvre,actualise,selection,lien}={}){
   const revision=et.version,stat=h('p.meta',{role:'status'});
   const entetes={'X-Revision':revision,'X-Art-Compte':u};
   zone.append(h('h3',{},'Mon coffre privé'),hint(et.taille?poids(et.taille)+' · '+date(revision):'Aucune sauvegarde en ligne.'),
-   hint('Une archive par compte, jusqu’à 128 Mio. Elle comprend tous les projets, montages, stickers, polices et réglages de ce navigateur. Vérifie le compte sur un appareil partagé.'),
+   hint('Une archive par compte, jusqu’à '+Math.round(et.quota/1048576)+' Mio. Elle comprend tous les projets, montages, stickers, polices et réglages de ce navigateur. Vérifie le compte sur un appareil partagé.'),
    hint('Synchroniser fusionne les projets et montages par date de modification puis envoie le résultat. Les suppressions locales ne se propagent pas. Les réglages existants sont conservés.'));
   const transfere=async mode=>{
    stat.textContent='Transfert en cours…';
@@ -268,7 +270,7 @@ export async function club({ouvre,actualise,selection,lien}={}){
      if(mode!=='recevoir'){
       await listProjects();await import('./depot.js').then(m=>m.tout('montages'));
       const {blob}=await sauvegarde();
-      if(blob.size>128*1024*1024)throw Error('Archive supérieure à 128 Mio.');
+      if(blob.size>et.quota)throw Error('Archive de '+poids(blob)+' : ton coffre est limité à '+Math.round(et.quota/1048576)+' Mio.');
       await appel('coffre',{method:'PUT',body:blob,headers:entetes});
      }
     }
@@ -280,7 +282,7 @@ export async function club({ouvre,actualise,selection,lien}={}){
     et.taille>0&&action('Restaurer',()=>confirme('Restaurer sur cet appareil ?','Les versions plus récentes du coffre remplacent les plus anciennes ici.','Restaurer les projets',()=>transfere('recevoir'))),
     et.taille>0&&action('Supprimer du serveur',()=>confirme('Vider le coffre ?','Seule l’archive en ligne sera supprimée.','Effacer l’archive',()=>transfere('supprimer')))),stat);
  }
- const tabs=['Découvrir','Fil','Tendances','Bibliothèque','Groupes','Activité','Profil','Coffre'];
+ const tabs=['Découvrir','Fil','Tendances','Bibliothèque','Groupes','Campagnes','Activité','Profil','Coffre'];
  function peint(){
   const t=++tour;zone.replaceChildren();
   const notes=activite(),key='clubLu-'+u;
@@ -296,10 +298,11 @@ export async function club({ouvre,actualise,selection,lien}={}){
   else if(groupe||auteur||filtre)catalogue();
   else if(onglet==='Profil')profil();
   else if(onglet==='Groupes')creationGroupe();
+  else if(onglet==='Campagnes')campagnesClub(zone,{S,u,nom,envoi,change,action,champ,choix,hint,row,confirme,detail,voirAuteur,peint,profil:()=>{toast('Crée d’abord ton profil.');affiche('Profil');}});
   else if(onglet==='Activité'){
    localStorage[key]=String(notes[0]?.[0]||0);
-   if(!notes.length)zone.append(hint('Les nouvelles des abonnements, commentaires, réponses et prix apparaîtront ici.'));
-   for(const [a,id,txt] of notes)zone.append(action(date(a)+' · '+txt,()=>detail(id)));
+   if(!notes.length)zone.append(hint('Les nouvelles des abonnements, commentaires, réponses, prix et campagnes apparaîtront ici.'));
+   for(const [a,id,txt] of notes)zone.append(action(date(a)+' · '+txt,()=>id?detail(id):affiche('Campagnes')));
   }else if(onglet==='Coffre')coffre(t).catch(e=>{etat.textContent=e.message;});
   else catalogue();
   d.querySelector('.dbody').scrollTop=0;

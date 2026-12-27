@@ -179,7 +179,7 @@ def({ id: 'select', label: 'Sélection', icon: 'ph:selection', needs: 'image', o
 
 /* ---------- découpe libre ---------- */
 def({ id: 'freecut', label: 'Découpe libre', icon: 'ph:scissors', needs: 'image', open(l0) {
-  const had = l0.mask, A = atelier(l0), st = { doux: 2 }; const Z = zone(A, { mode: 'lasso', sujet: false, change: () => maj() }); Z.a = 0;
+  const had = l0.mask, A = atelier(l0), st = { doux: 2 }; const Z = zone(A, { mode: 'lasso', change: () => maj() }); Z.a = 0;
   const maj = () => A.dessine((x, im) => { if (Z.vide()) return x.drawImage(im, 0, 0); x.globalAlpha = .22; x.drawImage(im, 0, 0); x.globalAlpha = 1; x.drawImage(garde(im, Z.masque(st.doux)), 0, 0); });
   startTool({ title: 'Découpe libre', before: A.before, stage: Object.assign({ multi: true }, Z.stage), undo: () => Z.undo(),
     body(el) { el.append(h('p.hint', {}, 'Entoure du doigt ce que tu veux garder. Le pinceau et la gomme corrigent le bord.'), ...Z.ui(), dial({ label: 'Adoucir', min: 0, max: 30, def: 2, value: 2, oninput: v => { st.doux = v; maj(); } })); },

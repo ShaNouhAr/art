@@ -31,16 +31,23 @@ const (
 )
 
 type entree struct {
-	ID     string    `json:"id"`
-	Email  string    `json:"email"`
-	Admin  bool      `json:"admin,omitempty"`
-	Ajoute time.Time `json:"ajoute"`
+	ID       string     `json:"id"`
+	Email    string     `json:"email"`
+	Admin    bool       `json:"admin,omitempty"`
+	Ajoute   time.Time  `json:"ajoute"`
+	Nom      string     `json:"nom,omitempty"`
+	Suspendu bool       `json:"suspendu,omitempty"`
+	Quota    int        `json:"quota,omitempty"` // Mio, 0 pour le maximum
+	Fin      *time.Time `json:"fin,omitempty"`
+	Vu       *time.Time `json:"vu,omitempty"`
+	Tour     int        `json:"tour,omitempty"` // change pour fermer toutes les sessions sans toucher au Club
 }
 
 type session struct {
 	Email string `json:"e,omitempty"`
 	Local bool   `json:"l,omitempty"` // compte administrateur local
 	ID    string `json:"i"`           // change quand l'entrée ou le mot de passe est refait : les anciennes sessions tombent
+	Tour  int    `json:"t,omitempty"`
 	Fin   int64  `json:"x"`
 }
 
@@ -65,6 +72,7 @@ type service struct {
 	cfg               config
 	liste             []entree
 	frein             frein
+	club              *club
 	http              *http.Client
 }
 
@@ -147,14 +155,14 @@ func (s *service) config() config {
 
 func (c config) google() bool { return c.Base != "" && c.ID != "" && c.Secret != "" }
 
-// acces renvoie l'entrée de l'e-mail dans la liste.
+// acces renvoie l'entrée de l'e-mail dans la liste, si elle peut entrer.
 func (s *service) acces(email string) (entree, bool) {
 	n := norme(email)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, e := range s.liste {
 		if norme(e.Email) == n {
-			return e, true
+			return e, e.ouvert()
 		}
 	}
 	return entree{}, false
@@ -185,7 +193,7 @@ func (s *service) qui(r *http.Request) (compte, bool) {
 		return compte{Local: true, Admin: true}, x.ID == l.ID && !l.Coupe
 	}
 	e, ok := s.acces(x.Email)
-	return compte{Email: e.Email, Admin: e.Admin}, ok && e.ID == x.ID
+	return compte{Email: e.Email, Admin: e.Admin}, ok && e.ID == x.ID && e.Tour == x.Tour
 }
 
 func (s *service) ouvrir(w http.ResponseWriter, r *http.Request, x session) {
@@ -269,7 +277,7 @@ func (s *service) auRetour(w http.ResponseWriter, r *http.Request) {
 		s.versEntree(w, r, "refus="+url.QueryEscape(email))
 		return
 	}
-	s.ouvrir(w, r, session{Email: e.Email, ID: e.ID})
+	s.ouvrir(w, r, session{Email: e.Email, ID: e.ID, Tour: e.Tour})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -345,12 +353,17 @@ func (s *service) routes() http.Handler {
 			erreur(w, 401, "Connexion nécessaire.")
 			return
 		}
+		if !c.Local {
+			s.vu(c.Email)
+		}
 		repondre(w, 200, map[string]any{"email": c.Email, "local": c.Local, "admin": c.Admin})
 	})
 	m.HandleFunc("POST /auth/sortie", func(w http.ResponseWriter, r *http.Request) {
 		cookie(w, r, cSession, "", "/", 0)
 		w.WriteHeader(204)
 	})
+	m.HandleFunc("GET /auth/espace", s.espace)
+	m.HandleFunc("POST /auth/deconnecter", s.deconnecter)
 	m.HandleFunc("GET /auth/liste", s.admin(s.voirListe))
 	m.HandleFunc("POST /auth/liste", s.admin(s.changerListe))
 	m.HandleFunc("PATCH /auth/liste", s.admin(s.changerListe))
@@ -383,7 +396,7 @@ func lireJSON(f string, v any) error {
 // nouveau charge les données. Le mot de passe renvoyé n'est rempli que s'il vient d'être créé.
 func nouveau(dossier string) (*service, string, error) {
 	s := &service{dossier: dossier, urlAuth: env("URL_AUTH", "https://accounts.google.com/o/oauth2/v2/auth"), urlJeton: env("URL_JETON", "https://oauth2.googleapis.com/token"),
-		http: &http.Client{Timeout: 10 * time.Second}}
+		http: &http.Client{Timeout: 10 * time.Second}, club: &club{dir: dossier}}
 	fc := filepath.Join(dossier, "cle")
 	var err error
 	if s.cle, err = os.ReadFile(fc); errors.Is(err, os.ErrNotExist) {

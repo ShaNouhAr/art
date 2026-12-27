@@ -35,7 +35,7 @@ export const MODELES = [
   {id:'pub4',n:'Spot publicitaire',d:'Format 4:5 · offre et appel à l’action',ic:'ph:megaphone',ratio:4/5,mus:'funk',max:5,temps:[4,3,3,3,5],cam:[1,4,2,3,1],tr:['pousse',.22],champs:['Marque','Produit','Avantage','Offre','Appel à l’action'],textes:['Votre marque','La collection','Le détail qui change tout','À découvrir','Voir la boutique'].map((t,i)=>T(t,[0,.225,.39,.56,.73][i],[.22,.16,.16,.16,.27][i],{anim:i===4?'pop':'monte',style:'contour',y:i===4?.54:.68,s:.082}))},
 ];
 /** Passage de durée d pris dans un média à partir de s ; ralenti s'il est trop court. */
-function passage(m, s, d, o) { if (m.type === 'image') return { id: uid(), m: m.id, a: 0, b: d, v: 1, vol: 1, cadre: 'flou', ...o }; let v = 1, a = clamp(s, 0, Math.max(0, m.dur - d)), b = a + d; if (d > m.dur) { a = 0; b = m.dur; v = m.dur / d; } return { id: uid(), m: m.id, a, b, v, vol: 1, cadre: 'flou', ...o }; }
+export function passage(m, s, d, o) { if (m.type === 'image') return { id: uid(), m: m.id, a: 0, b: d, v: 1, vol: 1, cadre: 'flou', ...o }; let v = 1, a = clamp(s, 0, Math.max(0, m.dur - d)), b = a + d; if (d > m.dur) { a = 0; b = m.dur; v = m.dur / d; } return { id: uid(), m: m.id, a, b, v, vol: 1, cadre: 'flou', ...o }; }
 export const bpmDe = id => MUSIQUES.find(m => m[0] === id)[2];
 /** Remplit un modèle avec les médias choisis ; rend {clips, elems, ratio}. */
 export function remplit(M, L) {

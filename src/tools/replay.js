@@ -2,7 +2,7 @@
 import { def, startTool, refresh, kind } from '../editor.js';
 import { ed, bmp, bitmaps, usedBitmaps, addBitmap, newLayer, newDoc, clone, layer, baseLayer, resized, toBlob, fileToCanvas, uid, proxy, mkCanvas } from '../state.js';
 import { h, icon, rail, pill, toast, dialog, reveal, busy } from '../ui.js';
-import { renderDoc, fitText } from '../render.js';
+import { renderDoc, fitText, cuit } from '../render.js';
 import { render, fondu, fit } from '../stage.js';
 import { calme } from '../mouv.js';
 import { FX } from '../effects.js';
@@ -30,8 +30,8 @@ async function etapes(d, b) {
   if (b.outline || b.shadow || b.crop || b.rad || b.blend !== 'source-over' || b.op < 1) s.push({ k: 'style', n: 'Style du calque', v: clone({ outline: b.outline, shadow: b.shadow, crop: b.crop, rad: b.rad, blend: b.blend, op: b.op }) });
   if (d.bg.type === 'color' || d.bg.type === 'grad') s.push({ k: 'bg', n: 'Fond', v: clone(d.bg) }); else if (d.bg.type === 'image') s.push(d.bg.bmp === b.bmp || !bmp(d.bg.bmp) ? { k: 'bg', n: 'Fond flou', v: { type: 'image', soi: true, blur: d.bg.blur } } : { k: 'bg', n: 'Fond', v: { type: 'image', blur: d.bg.blur }, img: await img(d.bg.bmp, true) });
   const ib = d.layers.indexOf(b);
-  for (const [i, l] of d.layers.entries()) {
-    if (l === b || l.hidden || l.slot) continue; const { id, bmp: bb, mask, _v, ...v } = clone(l), e = { k: 'calque', n: l.type === 'text' ? '« ' + l.text.split('\n')[0].slice(0, 16) + ' »' : kind(l), v, u: U(d), w: d.w, h: d.h, sous: i < ib };
+  for (const [i, l_] of d.layers.entries()) {
+    if (l_ === b || l_.hidden || l_.slot) continue; const l = cuit(l_); const { id, bmp: bb, mask, _v, ...v } = clone(l), e = { k: 'calque', n: l.type === 'text' ? '« ' + l.text.split('\n')[0].slice(0, 16) + ' »' : kind(l), v, u: U(d), w: d.w, h: d.h, sous: i < ib };
     if (l.type === 'image' && !l.tex && !l.flare) { if (!bmp(bb)) continue; e.img = await img(bb, bmp(bb)._opaque); if (mask) e.mask = await img(mask); } s.push(e);
   }
   if (d.border) s.push({ k: 'border', n: 'Bordure', v: clone(d.border) }); if (d.frame) s.push({ k: 'frame', n: 'Cadre ' + (FRAMES.find(f => f.id === d.frame.id)?.n || ''), v: clone(d.frame) });

@@ -3,7 +3,7 @@ import { ed, on, emit, clone, commit, go, selected, layer, target, baseLayer, se
 import { h, icon, btn, round, rail, toast, menu, reveal } from './ui.js';
 import { initStage, render, fit, fondu } from './stage.js';
 import { anime, sort, entre } from './mouv.js';
-import { renderDoc, dropCaches } from './render.js';
+import { renderDoc, dropCaches, cuit } from './render.js';
 
 const TOOLS = new Map();
 export const def = t => TOOLS.set(t.id, t);
@@ -17,7 +17,7 @@ const sig = d => JSON.stringify(d, (k, v) => v == null ? undefined : v);
 export function startTool(t) {
   if (cur) endTool(false);
   snap = t.before || { doc: clone(ed.doc), sel: ed.sel }; cur = t; ed.tool = t.stage || {}; ed.tool.lockSel ??= true;
-  const body = h('.pbody'), ok = h('button.ok', { type: 'button', onclick: () => endTool(true) }, 'Appliquer');
+  const zl = t.title !== 'Zone active' && target()?.zone, body = h('.pbody', {}, zl && LIMITES.has(actif) ? h('p.hint', {}, 'Limité à la zone active : ' + zl.n) : ''), ok = h('button.ok', { type: 'button', onclick: () => endTool(true) }, 'Appliquer');
   const cmp = t.compare !== false && h('button.ibtn', { type: 'button', 'aria-label': 'Maintenir pour comparer', title: 'Maintenir pour comparer' }, icon('ph:square-split-horizontal'));
   if (cmp) { const d0 = () => { if (cur !== t || cmp._d) return; cmp._d = ed.doc; ed.doc = clone(snap.doc); ed.tool.compare = true; t.onCompare?.(true); render(); }, d1 = () => { if (!cmp._d) return; ed.doc = cmp._d; cmp._d = null; ed.tool.compare = false; t.onCompare?.(false); render(); }; cmp.addEventListener('pointerdown', e => { cmp.setPointerCapture(e.pointerId); d0(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cmp.addEventListener(n, d1); cmp.addEventListener('contextmenu', e => e.preventDefault()); }
   head.replaceChildren(btn('Annuler', 'ph:x', () => endTool(false), 'ibtn'), h('h2', {}, t.title), h('.pact', {}, t.actions, t.undo && btn('Annuler le dernier geste', 'ph:arrow-u-up-left', () => t.undo(), 'ibtn hundo'), cmp), ok); panel.replaceChildren(body); toggleSheet(false);
@@ -38,6 +38,9 @@ export async function endTool(ok, silent) {
   if (ok && sig(ed.doc) !== sig(snap.doc)) commit(); else render();
 }
 export const toolOpen = () => cur;
+/** Outils qui gardent le cadre de l'image : la zone active les limite en direct. Les autres partent du résultat posé. */
+const LIMITES = new Set(['adjust', 'looks', 'fx', 'ameliore', 'reference', 'accorde', 'restaure', 'hair', 'portrait', 'colorise', 'grain', 'deflou', 'ombres', 'peinture', 'heal', 'clone', 'erase', 'liquify', 'mask', 'cutout', 'fondvert']);
+function fixe(l, id) { if (!l.zone || LIMITES.has(id)) return; Object.assign(l, cuit(l)); commit(); }
 export async function openTool(id, arg) {
   const t = TOOLS.get(id); if (!t) return;
   if (cur) await endTool(true); if (cur) return;
@@ -47,21 +50,22 @@ export async function openTool(id, arg) {
     if (!l) { const s = ed.doc.layers.find(l => l.slot && !l.bmp); if (s) { toast('Ajoute d’abord une photo.'); emit('fillslot', s); } else toast(ed.doc.layers.length ? 'Sélectionne une photo pour cet outil.' : 'Ajoute d’abord une photo.'); return; }
     if (l.hidden) return toast('Cette photo est masquée : affiche-la dans les calques.');
     if (selected() !== l && !l.base) select(l.id);
-    return t.open(l, arg);
+    fixe(l, id); return t.open(l, arg);
   }
+  if (['turn', 'extend', 'swap'].includes(id)) for (const l of [...ed.doc.layers]) if (l.zone && (l.slot || l === (selected() || baseLayer()))) fixe(l, id);
   return t.open(selected(), arg);
 }
 
 /* ---------- rail contextuel ---------- */
-const MAIN = ['@outils', 'fx', 'portrait', 'cutout', 'text', 'stickers', 'addphoto', 'brushes', 'border', 'texture', 'draw', 'flare', 'frame', 'bubble'];
+const MAIN = ['@outils', 'fx', 'portrait', 'cutout', 'text', 'stickers', 'addphoto', 'banque', 'brushes', 'border', 'texture', 'draw', 'flare', 'frame', 'bubble'];
 /** Tiroir « Outils » : tout ce qui n'est pas dans la barre. */
 const SHEET = [
-  ['Photo', ['ameliore', 'crop', 'adjust', 'looks', 'curves', 'select', 'separate', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'fondvert', 'heal', 'hair', 'restaure', 'colorise', 'grain', 'deflou', 'ombres', 'peinture', 'objets', 'reference', 'accorde', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
+  ['Photo', ['ameliore', 'crop', 'adjust', 'looks', 'curves', 'select', 'limite', 'separate', 'morceaux', 'freecut', 'motion', 'disperse', 'drip', 'liquify', 'clone', 'erase', 'fondvert', 'heal', 'hair', 'restaure', 'colorise', 'grain', 'deflou', 'ombres', 'peinture', 'objets', 'reference', 'accorde', 'tilt', 'extend', 'upscale', 'anon', 'identite']],
   ['Projet', ['replay', 'style', 'palette', 'marque', 'anime', 'shapes', 'qr', 'expose', 'bg', 'format', 'variantes', 'infini']],
 ];
 const CTX = {
-  image: ['replace', 'cutout', 'fondvert', 'separate', 'mask', 'freecut', 'cropshape', 'ameliore', 'adjust', 'looks', 'fx', 'accorde', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'restaure', 'colorise', 'grain', 'deflou', 'ombres', 'peinture', 'objets', 'reference', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
-  slot: ['replace', 'swap', 'ameliore', 'adjust', 'looks', 'fx', 'cutout', 'select', 'motion', 'disperse', 'erase', 'portrait', 'heal', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
+  image: ['replace', 'cutout', 'fondvert', 'separate', 'mask', 'freecut', 'cropshape', 'ameliore', 'adjust', 'looks', 'fx', 'accorde', 'crop', 'anime', '|', 'outline', 'shadow', 'blend', '|', 'select', 'limite', 'morceaux', 'motion', 'disperse', 'drip', 'erase', 'portrait', 'heal', 'hair', 'restaure', 'colorise', 'grain', 'deflou', 'ombres', 'peinture', 'objets', 'reference', 'anon', 'style', 'palette', 'liquify', 'clone', 'upscale', 'mysticker'],
+  slot: ['replace', 'swap', 'ameliore', 'adjust', 'looks', 'fx', 'cutout', 'select', 'limite', 'motion', 'disperse', 'erase', 'portrait', 'heal', 'hair', 'anon', 'anime', 'style', 'flip', 'turn'],
   text: ['edit', 'bubble', 'font', 'unicode', 'color', 'textstyle', 'relief', 'spacing', 'curve', 'textbox', 'anime', '|', 'outline', 'shadow', 'blend'],
   shape: ['shapefill', 'shapeline', 'shapes', 'anime', '|', 'shadow', 'blend'],
   flare: ['flare', 'blend', 'mask', 'anime'],
@@ -82,6 +86,7 @@ function paintDock() {
   if (!ed.doc) return; const s = selected();
   const collage = ed.doc.collage && !s; let ids = s ? (s.slot ? (s.bmp ? CTX.slot : ['replace']) : s.flare ? CTX.flare : s.qr ? ['qr', 'cropshape', 'anime', '|', 'outline', 'shadow', 'blend', 'mysticker'] : CTX[s.type]) : collage ? ['layout', 'colstyle', 'format', 'bg', '|', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'addphoto', 'qr', '|', 'texture', 'flare', 'border', 'frame', 'anime', 'style', 'palette'] : MAIN;
   if (!s && !collage && !baseLayer()) ids = ['addphoto', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'qr', '|', 'bg', 'format', 'variantes', 'infini', 'texture', 'flare', 'border', 'frame', 'anime'];
+  if (!s && ed.doc.libre) ids = ['compo', 'addphoto', 'banque', 'format', 'bg', '|', 'text', 'bubble', 'stickers', 'shapes', 'brushes', 'draw', 'qr', '|', 'texture', 'flare', 'border', 'frame', 'anime', 'style', 'palette'];
   const r = rail(ids.map(item)); ctxbar.replaceChildren();
   if (s) {
     const a = ed.doc.layers, i = a.indexOf(s);

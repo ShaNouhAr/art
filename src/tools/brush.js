@@ -1,6 +1,6 @@
 // Outils au pinceau : masque, gomme magique, tampon, déformation, dessin.
 import { def, startTool, refresh, toolOpen, endTool } from '../editor.js';
-import { ed, bmp, addBitmap, bitmaps, mkCanvas, resized, newLayer, PROXY, clamp, uid, select, addLayer, touch, clone } from '../state.js';
+import { ed, bmp, addBitmap, bitmaps, mkCanvas, resized, newLayer, PROXY, proxy, clamp, uid, select, addLayer, touch, clone } from '../state.js';
 import { h, round, rail, dial, seg, pill, colors, toast, icon, btn } from '../ui.js';
 import { bmpM, processed, layerM, shapePath, drawLayer } from '../render.js';
 import { render, toScreen, viewSize, setMoving, fit } from '../stage.js';
@@ -32,7 +32,7 @@ def({ id: 'mask', label: 'Gomme', icon: 'ph:eraser', needs: 'image', open(l0) {
     body(el) {
       const ds = h('.dials.two', {}, sizeDial(st), dial({ label: 'Dureté', min: 0, max: 100, def: 60, value: 60, unit: ' %', oninput: v => st.hard = v / 100 }));
       el.append(h('.row.center', {}, seg([{ id: 'out', label: 'Effacer' }, { id: 'in', label: 'Restaurer' }], 'out', v => { st.mode = v; render(); })), ds, rail([
-        round('Inverser', 'ph:swap', () => fill((x, w, H) => { x.globalCompositeOperation = 'source-out'; x.fillRect(0, 0, w, H); })), round('Tout afficher', 'ph:square', () => fill((x, w, H) => x.fillRect(0, 0, w, H))),
+        ...[['Cheveux', [1], 'ph:hair-dryer'], ['Visage', [3], 'ph:smiley'], ['Vêtements', [4], 'ph:t-shirt']].map(([n, cl, ic]) => round(n, ic, async () => { try { const s = await ai.parties(proxy(L().bmp), cl); if (!(s?._cover > .0015)) return toast(n + ' : rien trouvé sur cette photo.'); fill((x, w, H) => { x.globalCompositeOperation = st.mode === 'out' ? 'destination-out' : 'source-over'; x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, w, H); }); } catch (e) { console.error(e); toast('Repérage impossible : ' + e.message); } })), round('Inverser', 'ph:swap', () => fill((x, w, H) => { x.globalCompositeOperation = 'source-out'; x.fillRect(0, 0, w, H); })), round('Tout afficher', 'ph:square', () => fill((x, w, H) => x.fillRect(0, 0, w, H))),
         ...[['Fondu bas', 0, 1], ['Fondu haut', 0, -1], ['Fondu droite', 1, 0], ['Fondu gauche', -1, 0]].map(([n, a, b]) => round(n, 'ph:gradient', () => fill((x, w, H) => { const g = x.createLinearGradient(a < 0 ? w : 0, b < 0 ? H : 0, a > 0 ? w : 0, b > 0 ? H : 0); g.addColorStop(.15, '#000'); g.addColorStop(.95, 'transparent'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, 0, w, H); }))), round('Halo', 'ph:circle-dashed', () => fill((x, w, H) => { x.save(); x.translate(w / 2, H / 2); x.scale(w / 2, H / 2); const g = x.createRadialGradient(0, 0, .45, 0, 0, 1); g.addColorStop(0, '#000'); g.addColorStop(1, 'transparent'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(-1, -1, 2, 2); x.restore(); }))], 'opts'));
     }, apply() { const l = L(); delete l._v; const n = copy(c); if (!undo.length) l.mask = l0m; else { l.mask = addBitmap(n); } bitmaps.delete(id); }, cancel() { bitmaps.delete(id); } });
 } });

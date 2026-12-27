@@ -1,5 +1,5 @@
 // Rendu des calques et composition.
-import { ed, bmp, proxy, mkCanvas, PROXY, resized, clamp, setThumbMaker } from './state.js';
+import { ed, bmp, addBitmap, proxy, mkCanvas, PROXY, resized, clamp, setThumbMaker } from './state.js';
 import { run, copy, adjPasses, lutPass, fxPasses } from './gl.js';
 import { look } from './looks.js';
 import { SHAPES } from './shapes.js';
@@ -29,7 +29,18 @@ const proc = new Map(); // clé calque+qualité → {key, src, c}
 export const passesOf = l => [
   ...adjPasses(l.adj), ...(l.lut ? [lutPass(l.lut.id, look(l.lut.id).f, l.lut.a)] : []), ...(l.efx || []).flatMap(fxPasses),
 ];
+/** Avec une zone active (l.zone), le calque retouché ne se voit que dans le masque ; ailleurs reste l'image d'avant. */
 export function processed(l, full) {
+  const z = l.zone, a = z && bmp(z.b), b = z && bmp(l.bmp); if (!a || !b || !bmp(z.m) || Math.abs(a.width / a.height / (b.width / b.height) - 1) > .01) return traite(l, full);
+  const cur = traite(l, full), ref = traite({ id: l.id + 'Z', bmp: z.b, adj: z.adj, lut: z.lut, efx: z.efx }, full), m = full ? bmp(z.m) : proxy(z.m), id = l.id + (full ? 'zF' : 'zP'), key = JSON.stringify([z, l.adj, l.lut, l.efx, l._v, l.bmp]), e = proc.get(id);
+  if (e && e.key === key && e.src === cur) return e.c;
+  const pose = (c, im) => { const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return x; }, c = mkCanvas(ref.width, ref.height), d = mkCanvas(ref.width, ref.height), x = pose(c, ref), y = pose(d, cur);
+  x.globalCompositeOperation = 'destination-out'; x.drawImage(m, 0, 0, c.width, c.height); y.globalCompositeOperation = 'destination-in'; y.drawImage(m, 0, 0, c.width, c.height); x.globalCompositeOperation = 'lighter'; x.drawImage(d, 0, 0); x.globalCompositeOperation = 'source-over'; c._opaque = a._opaque && b._opaque;
+  proc.delete(id); proc.set(id, { key, src: cur, c }); return c;
+}
+/** Même calque sans zone active, retouches posées dans l'image. */
+export const cuit = l => { if (!l.zone) return l; const c = copy(processed(l, true)); c._opaque = bmp(l.bmp)._opaque; return { ...l, bmp: addBitmap(c, c._opaque), adj: null, lut: null, efx: null, zone: null }; };
+function traite(l, full) {
   const src = full ? bmp(l.bmp) : proxy(l.bmp); if (!src) return null;
   if (!l.adj && !l.lut && !l.efx?.length) return src;
   const id = l.id + (full ? 'F' : 'P'), key = JSON.stringify([l.adj, l.lut, l.efx, l._v]), e = proc.get(id);

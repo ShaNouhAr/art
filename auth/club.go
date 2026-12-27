@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
@@ -40,20 +41,23 @@ type billet struct {
 	Etapes                             json.RawMessage
 }
 type reseau struct {
-	Profils map[string]profil
-	Groupes map[string]*groupe
-	Billets map[string]*billet
-	Abos    map[string]map[string]bool
+	Profils   map[string]profil
+	Groupes   map[string]*groupe
+	Billets   map[string]*billet
+	Abos      map[string]map[string]bool
+	Campagnes map[string]*campagne
 }
 type demande struct {
 	Revision                                             int
 	Action, ID, Genre, Nom, Texte, Groupe, Cible, Parent string
+	Fin                                                  string
+	Budget, Places                                       int
 	Tags                                                 []string
 	Etapes                                               json.RawMessage
 }
 
 func (c *club) lire() (*reseau, error) {
-	d := &reseau{map[string]profil{}, map[string]*groupe{}, map[string]*billet{}, map[string]map[string]bool{}}
+	d := &reseau{map[string]profil{}, map[string]*groupe{}, map[string]*billet{}, map[string]map[string]bool{}, map[string]*campagne{}}
 	err := lireJSON(filepath.Join(c.dir, "club.json"), d)
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
@@ -71,21 +75,21 @@ func (d *reseau) visible(b *billet, u string) bool {
 	return g != nil && (g.Genre != "equipe" || g.Membres[u])
 }
 func (s *service) installerClub(m *http.ServeMux) {
-	c := &club{dir: s.dossier}
+	c := s.club
 	m.HandleFunc("/auth/club/", func(w http.ResponseWriter, r *http.Request) {
 		a, ok := s.qui(r)
 		if !ok {
 			erreur(w, 401, "Connexion nécessaire.")
 			return
 		}
-		compteID := "local"
+		compteID, quota := "local", int64(quotaMax<<20)
 		if !a.Local {
 			e, ok := s.acces(a.Email)
 			if !ok {
 				erreur(w, 403, "Accès retiré.")
 				return
 			}
-			compteID = "google:" + e.ID
+			compteID, quota = "google:"+e.ID, e.quota()
 		}
 		u := s.sceau("club:" + compteID)
 		if expected := r.Header.Get("X-Art-Compte"); expected != "" && expected != u {
@@ -96,7 +100,7 @@ func (s *service) installerClub(m *http.ServeMux) {
 			rc := http.NewResponseController(w)
 			rc.SetReadDeadline(time.Now().Add(150 * time.Second))
 			rc.SetWriteDeadline(time.Now().Add(170 * time.Second))
-			c.coffre(w, r, u)
+			c.coffre(w, r, u, quota)
 			return
 		}
 		if r.URL.Path != "/auth/club/" {
@@ -148,7 +152,11 @@ func (s *service) installerClub(m *http.ServeMux) {
 				delete(d.Groupes, id)
 			}
 		}
-		repondre(w, 200, map[string]any{"moi": u, "profils": d.Profils, "groupes": d.Groupes, "billets": d.Billets, "abos": d.Abos[u]})
+		camp := map[string]any{}
+		for id, g := range d.Campagnes {
+			camp[id] = g.vue(u)
+		}
+		repondre(w, 200, map[string]any{"campagnes": camp, "moi": u, "profils": d.Profils, "groupes": d.Groupes, "billets": d.Billets, "abos": d.Abos[u]})
 	})
 }
 
@@ -163,7 +171,7 @@ func version(f string) (string, int64, error) {
 	}
 	return a.ModTime().UTC().Format(time.RFC3339Nano), a.Size(), nil
 }
-func (c *club) coffre(w http.ResponseWriter, r *http.Request, u string) {
+func (c *club) coffre(w http.ResponseWriter, r *http.Request, u string, quota int64) {
 	f := filepath.Join(c.dir, "archive-"+u)
 	if r.Method == "GET" {
 		c.mu.Lock()
@@ -174,7 +182,7 @@ func (c *club) coffre(w http.ResponseWriter, r *http.Request, u string) {
 				erreur(w, 500, "Stockage inaccessible.")
 				return
 			}
-			repondre(w, 200, map[string]any{"version": v, "taille": n})
+			repondre(w, 200, map[string]any{"version": v, "taille": n, "quota": quota})
 			return
 		}
 		a, e := os.Open(f)
@@ -202,7 +210,7 @@ func (c *club) coffre(w http.ResponseWriter, r *http.Request, u string) {
 		}
 		nom = a.Name()
 		defer os.Remove(nom)
-		src := http.MaxBytesReader(w, r.Body, 128<<20)
+		src := http.MaxBytesReader(w, r.Body, quota)
 		var magic [8]byte
 		if _, e = io.ReadFull(src, magic[:]); e != nil || string(magic[:]) != "ARTSAUV1" {
 			a.Close()
@@ -218,7 +226,7 @@ func (c *club) coffre(w http.ResponseWriter, r *http.Request, u string) {
 		}
 		fin := a.Close()
 		if e != nil || fin != nil {
-			erreur(w, 413, "Échec du transfert. Maximum 128 Mio.")
+			erreur(w, 413, fmt.Sprintf("Échec du transfert. Maximum %d Mio.", quota>>20))
 			return
 		}
 	}
@@ -305,6 +313,11 @@ func (c *club) publie(w http.ResponseWriter, r *http.Request, u string) {
 	}
 	var efface string
 	switch q.Action {
+	case "campagne", "postuler", "desister", "livrer", "recu", "clore", "juger":
+		if code, msg := d.agit(&q, u, id, date); code != 0 {
+			erreur(w, code, msg)
+			return
+		}
 	case "profil":
 		if q.Nom == "" {
 			erreur(w, 400, "Choisis un pseudo.")

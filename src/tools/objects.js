@@ -10,8 +10,9 @@ import { MOTIFS, motif, dessine } from '../decors.js';
 import { FRAMES } from '../frames.js';
 import * as ai from '../ai.js';
 import { calme } from '../mouv.js';
-import { FONTS, TEXTSTYLES } from '../fonts.js';
-import { importePolice, retirePolice } from '../polices.js';
+import { FONTS, TEXTSTYLES, COLLECTIONS } from '../fonts.js';
+import { importePolice, retirePolice, listePolices } from '../polices.js';
+import { banque } from '../banque.js';
 import { ECRITURES, ecris, simple } from '../unicode.js';
 
 const D = () => ed.doc, U = () => Math.min(D().w, D().h);
@@ -27,13 +28,14 @@ export async function addPhotos(files, o = {}) {
   if (n) commit(); return n;
 }
 def({ id: 'addphoto', label: 'Photo', icon: 'ph:image', async open() { const f = await pickFiles(true); if (f.length) addPhotos(f); } });
+def({ id: 'banque', label: 'Banque', icon: 'ph:images-square', open() { banque('photos', f => addPhotos(f), { plusieurs: true, action: 'Ajouter' }); } });
 def({ id: 'expose', label: 'Double expo', icon: 'ph:intersect', async open() {
   const [f] = await pickFiles(false); if (!f) return; const c = await fileToCanvas(f).catch(e => toast(e.message)); if (!c) return; const k = Math.max(D().w / c.width, D().h / c.height);
   addLayer(newLayer('image', { name: 'Double exposition', bmp: addBitmap(c, c._opaque), w: c.width * k, h: c.height * k, x: D().w / 2, y: D().h / 2, blend: 'screen', op: .8 })); commit(); openTool('blend');
 } });
 def({ id: 'replace', label: 'Remplacer', icon: 'ph:image-square', async open(l) { const [f] = await pickFiles(false); if (f && l) setPhoto(l, f); } });
 export async function setPhoto(l, f) {
-  try { const c = await fileToCanvas(f), had = l.bmp && !l.slot; if (had) { const o = bmp(l.bmp), a = Math.sqrt(l.w * l.h / (c.width * c.height)); l.w = c.width * a; l.h = c.height * a; } l.bmp = addBitmap(c, c._opaque); l.mask = null; l.px = l.py = 0; l.pz = 1; commit(); emit('select'); return true; } catch (e) { toast(e.message); }
+  try { const c = await fileToCanvas(f), had = l.bmp && !l.slot; if (had) { const o = bmp(l.bmp), a = Math.sqrt(l.w * l.h / (c.width * c.height)); l.w = c.width * a; l.h = c.height * a; } l.bmp = addBitmap(c, c._opaque); l.mask = null; l.zone = null; l.px = l.py = 0; l.pz = 1; commit(); emit('select'); return true; } catch (e) { toast(e.message); }
 }
 def({ id: 'flip', label: 'Miroir', icon: 'ph:flip-horizontal', open(l) { l.fx = !l.fx; commit(); } });
 def({ id: 'turn', label: 'Pivoter', icon: 'ph:arrow-clockwise', open(l) { const s = bmp(l.bmp), turn = (c) => { const o = mkCanvas(c.height, c.width), x = o.getContext('2d'); x.translate(o.width, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); return o; }, c = turn(s); c._opaque = s._opaque; l.bmp = addBitmap(c, s._opaque); if (l.mask) l.mask = addBitmap(turn(bmp(l.mask))); l.px = l.py = 0; commit(); } });
@@ -154,18 +156,24 @@ function editNew(l) { const before = { doc: clone(D()), sel: ed.sel }; D().layer
 def({ id: 'edit', label: 'Modifier', icon: 'ph:keyboard', open(l) { if (l?.type === 'text') editText(l); } });
 const tool = (id, label, ic, title, body, o = {}) => def({ id, label, icon: 'ph:' + ic, open(l) { if (!l) return; const L = find(l); startTool({ title, stage: { lockSel: true }, body: el => body(el, L, l), ...o }); } });
 tool('font', 'Police', 'text-aa', 'Police', (el, L) => {
-  const g = h('.fonts'); let w = L().weight || 400;
-  const liste = () => { g.replaceChildren(h('button.font.imp', { type: 'button', onclick: async () => { const fs = await pickFiles(true, '.ttf,.otf,.woff,.woff2,font/*'); let der; for (const x of fs) try { der = await importePolice(x); } catch (e) { toast(e.message); } if (!der || !L()) return; bumpFonts(); L().font = der.f; L().weight = 400; fitText(L()); refresh(); paintW(der); liste(); toast(`Police ${der.f} ajoutée.`); } }, icon('ph:plus'), 'Importer une police')); FONTS.forEach(f => { const b = h('button.font', { type: 'button', style: { fontFamily: `"${f.f}"`, fontWeight: f.w?.[f.w.length - 1] || 400 }, 'aria-pressed': String(L().font === f.f), onclick: async () => { const ww = f.w ? (f.w.includes(w) ? w : f.w[f.w.length - 1]) : 400; await loadFont(f.f, ww); const t = L(); if (!t) return; t.font = f.f; t.weight = ww; fitText(t); refresh(); g.querySelectorAll('.font').forEach(c => c.setAttribute('aria-pressed', String(c === b))); paintW(f); } }, f.n || f.f); g.append(f.perso ? h('.gwrap', {}, b, btn('Retirer la police ' + f.f, 'ph:x', () => { const d = dialog('Retirer cette police ?', h('p', {}, `« ${f.f} » sera retirée de cet appareil. Les textes qui l’utilisent passeront à la police de base.`), [pill('Garder', () => d.close(), { cls: 'big' }), pill('Retirer', async () => { d.close(); await retirePolice(f); bumpFonts(); refresh(); liste(); }, { cls: 'big danger' })]); }, 'gdel')) : b); }); }; liste();
+  let w = L().weight || 400;
+  const imp = h('button.font.imp', { type: 'button', onclick: async () => { const fs = await pickFiles(true, '.ttf,.otf,.woff,.woff2,font/*'); let der; for (const x of fs) try { der = await importePolice(x); } catch (e) { toast(e.message); } if (!der || !L()) return; bumpFonts(); L().font = der.f; L().weight = 400; fitText(L()); refresh(); paintW(der); g.peint(); toast(`Police ${der.f} ajoutée.`); } }, icon('ph:plus'), 'Importer une police');
+  const g = listePolices(() => L()?.font, async f => { const ww = f.w ? (f.w.includes(w) ? w : f.w[f.w.length - 1]) : 400; await loadFont(f.f, ww); const t = L(); if (!t) return; t.font = f.f; t.weight = ww; fitText(t); refresh(); paintW(f); }, (f, b) => f.perso ? h('.gwrap', {}, b, btn('Retirer la police ' + f.f, 'ph:x', () => { const d = dialog('Retirer cette police ?', h('p', {}, `« ${f.f} » sera retirée de cet appareil. Les textes qui l’utilisent passeront à la police de base.`), [pill('Garder', () => d.close(), { cls: 'big' }), pill('Retirer', async () => { d.close(); await retirePolice(f); bumpFonts(); refresh(); g.peint(); }, { cls: 'big danger' })]); }, 'gdel')) : b);
   const ws = h('.row.center.wrap'); const paintW = f => ws.replaceChildren(...(f?.w?.length > 1 ? [seg(f.w.map(x => ({ id: x, label: { 300: 'Léger', 400: 'Normal', 500: 'Moyen', 600: 'Demi-gras', 700: 'Gras', 800: 'Extra-gras', 900: 'Noir' }[x] })), L().weight, async v => { w = v; await loadFont(f.f, v); L().weight = v; fitText(L()); refresh(); })] : []));
-  paintW(FONTS.find(f => f.f === L().font)); el.append(g, ws);
+  paintW(FONTS.find(f => f.f === L().font)); el.append(imp, g, ws);
 }, { tall: true });
 tool('unicode', 'Caractères', 'text-aa', 'Caractères décoratifs', (el, L) => {
   const base = simple(L().text), mets = t => { L().text = t; fitText(L()); refresh(); }, bs = [['Simple', c => c], ...ECRITURES].map(([n, f]) => { const v = ecris(base, f), b = h('button.uni', { type: 'button', 'aria-label': n, 'aria-pressed': String(v === L().text), onclick: () => { mets(v); bs.forEach(q => q.setAttribute('aria-pressed', String(q === b))); } }, h('span', {}, v), h('small', {}, n)); return b; });
   el.append(h('.unis', {}, bs), h('.row.center', {}, pill('Copier le texte', async () => { try { await navigator.clipboard.writeText(L().text); toast('Texte copié : colle-le où tu veux.'); } catch { toast('Copie refusée par le navigateur.'); } }, { icon: 'ph:copy' })));
 }, { tall: true });
 tool('color', 'Couleur', 'palette', 'Couleur du texte', (el, L) => { const ang = dial({ label: 'Angle du dégradé', min: 0, max: 360, def: 160, value: L().fill?.a ?? 160, unit: '°', oninput: v => { if (L().fill.s) { L().fill = { ...L().fill, a: v }; refresh(); } } }); ang.hidden = !L().fill?.s; el.append(colors(L().fill, c => { L().fill = c; ang.hidden = !c.s; refresh(); }, { grads: true, auto: palette() }), ang); });
-function styles(L) { return rail(TEXTSTYLES.map(s => { const c = mkCanvas(168, 108), x = c.getContext('2d'), b = h('button.card.wide', { type: 'button', 'aria-label': 'Style ' + s.n, onclick: async () => { await loadFont(s.o.font, s.o.weight || 400); const t = L(); if (!t) return; for (const k of ['stroke', 'box', 'shadow', 'hollow', 'upper', 'italic', 'ls', 'lh', 'curve', 'outline']) delete t[k]; Object.assign(t, clone(s.o)); t.weight = s.o.weight || 400; fitText(t); refresh(); } }, c, h('span.lb', {}, s.n));
-  const go = () => { x.clearRect(0, 0, 168, 108); x.fillStyle = s.bg || '#d9dbe0'; x.fillRect(0, 0, 168, 108); const t = { ...newLayer('text', { text: 'Abc', align: 'center', size: 44, x: 0, y: 0 }), ...clone(s.o), weight: s.o.weight || 400 }; fitText(t); const k = Math.min(1, 138 / t.w, 84 / t.h); t.size *= k; fitText(t); t.x = 84; t.y = 54; import('../render.js').then(r => r.drawLayer(x, t, 1, 'export')); }; loadFont(s.o.font, s.o.weight || 400).then(go); return b; }), 'cards'); }
+function styles(L) {
+  const carte = s => { const c = mkCanvas(168, 108), x = c.getContext('2d'), b = h('button.card.wide', { type: 'button', 'aria-label': 'Style ' + s.n, onclick: async () => { await loadFont(s.o.font, s.o.weight || 400); const t = L(); if (!t) return; for (const k of ['stroke', 'box', 'shadow', 'hollow', 'upper', 'italic', 'ls', 'lh', 'curve', 'outline']) delete t[k]; Object.assign(t, clone(s.o)); t.weight = s.o.weight || 400; fitText(t); refresh(); } }, c, h('span.lb', {}, s.n));
+  const go = () => { x.clearRect(0, 0, 168, 108); x.fillStyle = s.bg || '#d9dbe0'; x.fillRect(0, 0, 168, 108); const t = { ...newLayer('text', { text: 'Abc', align: 'center', size: 44, x: 0, y: 0 }), ...clone(s.o), weight: s.o.weight || 400 }; fitText(t); const k = Math.min(1, 138 / t.w, 84 / t.h); t.size *= k; fitText(t); t.x = 84; t.y = 54; import('../render.js').then(r => r.drawLayer(x, t, 1, 'export')); }; b._go = () => loadFont(s.o.font, s.o.weight || 400).then(go); return b; };
+  const z = h('.pzone'), O = new IntersectionObserver(E => E.forEach(e => { if (e.isIntersecting) { O.unobserve(e.target); e.target._go(); } }), { rootMargin: '150px' });
+  const montre = g => { O.disconnect(); const B = TEXTSTYLES.filter(s => (s.g || 'Essentiels') === g).map(carte); z.replaceChildren(rail(B, 'cards')); B.forEach(b => O.observe(b)); };
+  const T = COLLECTIONS.map(g => h('button.cat', { type: 'button', 'aria-pressed': String(g === 'Essentiels'), onclick: e => { T.forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); montre(g); } }, g)); montre('Essentiels'); return h('.pzone', {}, z, rail(T, 'cats'));
+}
 tool('textstyle', 'Styles', 'text-t-slash', 'Styles', (el, L) => el.append(styles(L)));
 tool('spacing', 'Mise en page', 'text-align-center', 'Mise en page', (el, L) => { const up = f => live(v => { f(L(), v); fitText(L()); }); el.append(h('.row.center.wrap', {}, seg([{ id: 'left', label: 'À gauche', icon: 'ph:text-align-left' }, { id: 'center', label: 'Centré', icon: 'ph:text-align-center' }, { id: 'right', label: 'À droite', icon: 'ph:text-align-right' }], L().align, v => { L().align = v; refresh(); }), pill('MAJUSCULES', e => { L().upper = !L().upper; e.currentTarget.setAttribute('aria-pressed', String(L().upper)); fitText(L()); refresh(); }, { on: !!L().upper }), pill('Italique', e => { L().italic = !L().italic; e.currentTarget.setAttribute('aria-pressed', String(L().italic)); fitText(L()); refresh(); }, { on: !!L().italic })),
   h('.dials', {}, dial({ label: 'Espacement', min: -20, max: 100, value: (L().ls || 0) * 100, oninput: up((l, v) => l.ls = v / 100), onchange: still }), dial({ label: 'Interligne', min: 60, max: 250, def: 115, value: (L().lh || 1.15) * 100, unit: ' %', oninput: up((l, v) => l.lh = v / 100), onchange: still }))); });

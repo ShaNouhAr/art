@@ -18,6 +18,8 @@ export async function versMarque(c, o = {}) { const m = marque(), id = uid(); aw
 /** Pastilles pour passer d'un kit à l'autre. */
 const choixKit = (fn, plus) => { const a = kits(), m = marque(); return a.length < 2 && !plus ? '' : h('.row.center.wrap', {}, a.map((k, i) => pill(k.nom || 'Kit ' + (i + 1), () => { active(k); fn(k); }, { on: k.id === m.id })), plus && a.length < 12 && pill('Nouveau kit', () => { const k = { ...VIDE, id: uid(), couleurs: [], logos: [] }; garde(k); fn(k); }, { icon: 'ph:plus' })); };
 const logo = async id => { const e = await lire('medias', 'marque/' + id); return e && fileToCanvas(e.blob, 2048); }, poidsDe = f => { const p = FONTS.find(x => x.f === f); return p?.w?.at(-1) || 400; };
+/** Premier logo du kit actif, s'il y en a un. */
+export const logoActif = async () => { const m = marque(); return m.logos.length ? await logo(m.logos[0]) : null; };
 /** Rangée de logos ; touche(id, canvas) quand on en choisit un. */
 function logos(m, touche, retire) { const r = h('.row.center.wrap.logos'); for (const id of m.logos) { const b = h('button.logo.alpha', { type: 'button', 'aria-label': 'Logo' }); logo(id).then(c => { if (!c) return b.remove(); b.append(resized(c, 160)); b.onclick = () => touche(id, c); }).catch(e => { console.warn(e); b.remove(); }); r.append(retire ? h('.logob', {}, b, btn('Retirer ce logo', 'ph:x', () => retire(id), 'ibtn sm')) : b); } return r; }
 export function kit(apres) {

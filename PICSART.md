@@ -12,6 +12,8 @@ Les 30 ajouts de la quatrième série ont été vérifiés en local. Les command
 
 La sixième série ajoute 30 fonctions, vérifiées en local. Dix fonctions plus anciennes, déjà codées et testées, ont été cochées au même moment sans être comptées dans ce lot. Les vidéos IA se traitent image par image, sur de courts extraits.
 
+La septième série ajoute 15 fonctions sans modèle d’IA nouveau, vérifiées en local. Le repérage des cheveux, du visage et du ciel réutilise MediaPipe, déjà présent. Les cases encore vides demandent une IA générative, un agent ou un contrat (Getty).
+
 ## 1. IA générative et images
 
 - [ ] Générer une image à partir d’un texte
@@ -74,8 +76,8 @@ Art sait sélectionner le sujet principal, détourer, inverser un masque, efface
 - [x] Sélection automatique des vêtements (27 décembre 2026, test `vague2 zones`)
 - [x] Sélection automatique de la tête (27 décembre 2026, test `vague2 zones`)
 - [x] Masque automatique du visage réutilisable pour les effets (27 décembre 2026, test `vague2 zones`)
-- [ ] **Partiel** — Réutiliser la sélection des cheveux dans tous les outils
-- [ ] **Partiel** — Séparer plusieurs objets indépendants en calques au-delà du duo sujet et fond
+- [x] Réutiliser la sélection des cheveux dans tous les outils (27 décembre 2026, zone active cheveux, visage, vêtements, ciel ou main levée pour toutes les retouches, et cheveux dans la gomme, test `vague7 zone`)
+- [x] Séparer plusieurs objets indépendants en calques au-delà du duo sujet et fond (27 décembre 2026, outil Morceaux : transparence, fond uni ou contour au doigt, tests `vague7 morceaux` et `morceaux2`)
 - [x] Harmoniser automatiquement le sujet avec un nouveau décor (27 décembre 2026, test `vague2 photo`)
 - [x] Suppression dédiée des fonds verts (27 décembre 2026, test `ajouts vert`)
 
@@ -96,7 +98,7 @@ Références — [AI Select](https://picsart.com/blog/meet-ai-select-the-fastest
 - [ ] Réécrire et corriger l’orthographe par IA
 - [x] Générer des descriptions de produits (Suggestions par modèles de phrases, 27 décembre 2026, test `vague4 texte`)
 - [x] Générer des textes pour mèmes (Suggestions par modèles de phrases, 27 décembre 2026, test `vague4 texte`)
-- [ ] **Partiel** — Étendre la bibliothèque à plusieurs centaines de polices et styles
+- [x] Étendre la bibliothèque à plusieurs centaines de polices et styles (27 décembre 2026, 390 polices, 143 styles, test `vague7 polices`)
 
 Références — [Éditeur de texte](https://picsart.com/text-editor/) · [Polices IA](https://picsart.com/ai-font-generator/) · [Quicktools](https://tools.picsart.com/)
 
@@ -105,7 +107,7 @@ Références — [Éditeur de texte](https://picsart.com/text-editor/) · [Polic
 Art ouvre un clip, permet de sélectionner un début et une fin, de recadrer, de retourner horizontalement, de modifier la vitesse, d’ajouter un titre, d’extraire une image et d’exporter en MP4 ou WebM selon le navigateur.
 
 - [x] Importer plusieurs vidéos dans un projet (27 décembre 2026, test `montage`)
-- [ ] **Partiel** — Monter sur une timeline multipiste. Vidéos posées dessus, textes, stickers, sous-titres, voix et musique ont leurs rangées ; la piste principale reste unique.
+- [x] Monter sur une timeline multipiste (27 décembre 2026, cinq pistes de clips en plus de la principale, tests `vague7 pistes` et `pistes2`)
 - [x] Scinder une vidéo en plusieurs segments (27 décembre 2026, test `montage edition`)
 - [x] Supprimer un passage au milieu d’un clip (27 décembre 2026, test `montage edition`)
 - [x] Fusionner plusieurs vidéos (27 décembre 2026, test `montage sorties`)
@@ -186,7 +188,7 @@ Références — [Éditeur vidéo](https://picsart.com/video-editor/) · [Géné
 - [x] Toile infinie (27 décembre 2026, test `vague3 infini`)
 - [x] Saisie libre des dimensions exactes de la toile en pixels (27 décembre 2026, test `ajouts son`)
 - [x] Déclinaison automatique d’un design en plusieurs variantes (27 décembre 2026, test `vague3 variantes`)
-- [ ] **Partiel** — Collages libres avec compositions prédéfinies
+- [x] Collages libres avec compositions prédéfinies (27 décembre 2026, 14 compositions, 2 à 20 photos, test `vague7 libre`)
 - [x] Modèles classés par usage, événement et tendance (Classement par usage, événement et style graphique, dont rétro et éditorial, 27 décembre 2026, test `vague4 ressources`)
 - [x] Élargir les formats prédéfinis pour les plateformes sociales (Huit formats supplémentaires pour les réseaux sociaux, 27 décembre 2026, test `vague4 ressources`)
 
@@ -197,20 +199,20 @@ Référence — [Catalogue créatif](https://picsart.com/ai/)
 | Ressource | Art au relevé | Picsart selon ses pages publiques |
 |---|---|---|
 | Stickers | 1 591 | Plus de 60 millions annoncés |
-| Modèles | 12 | Des milliers |
-| Polices | Quelques dizaines | Des centaines |
-| Banque de photos | Aucune intégrée | Millions de ressources photo et vidéo |
-| Banque vidéo | Aucune | Disponible |
+| Modèles | 12 pour l’image, 35 pour la vidéo | Des milliers |
+| Polices | 390 | Des centaines |
+| Banque de photos | 148 | Millions de ressources photo et vidéo |
+| Banque vidéo | 20 | Disponible |
 | Bibliothèque musicale | Aucune | Disponible |
 
-- [ ] Banque de photographies intégrée
-- [ ] Banque de vidéos avec conditions de licence
+- [x] Banque de photographies intégrée (27 décembre 2026, 148 photos CC0, test `vague7 banque`)
+- [x] Banque de vidéos avec conditions de licence (27 décembre 2026, 20 vidéos CC0 ou domaine public, source affichée, test `vague7 banque-video`)
 - [ ] Accès aux ressources Getty Images
 - [x] Recherche de ressources en ligne depuis l’éditeur (Stickers → Ressources du Club) (27 décembre 2026, test `club`)
 - [x] Stickers communautaires (27 décembre 2026, test `club`)
 - [x] Bibliothèque de créations remixables (27 décembre 2026, test `club`)
 - [x] Collections de contenus en tendance (sept derniers jours, par hashtag) (27 décembre 2026, test `club`)
-- [ ] Modèles vidéo professionnels
+- [x] Modèles vidéo professionnels (27 décembre 2026, 15 métiers, tests `vague7 pro0` à `pro4`)
 - [x] Enrichir les fonds (Quatre fonds paramétrables supplémentaires, 27 décembre 2026, test `vague4 ressources`)
 - [x] Enrichir les textures (Quatre textures supplémentaires, 27 décembre 2026, test `vague4 ressources`)
 - [x] Enrichir les cadres (Quatre cadres supplémentaires, 27 décembre 2026, test `vague4 ressources`)
@@ -243,8 +245,8 @@ Art exporte déjà en JPEG, PNG et WebP avec une limite de poids facultative pou
 - [x] PDF vers JPG (27 décembre 2026, test `ajouts pdf`)
 - [x] Vectorisation PNG vers SVG (27 décembre 2026, test `vague2 convertir`)
 - [x] Conversion dédiée HEIC vers JPG (27 décembre 2026, test `vague2 convertir`)
-- [ ] **Partiel** — Conversion dédiée MOV vers MP4, si le navigateur sait lire le fichier
-- [ ] **Partiel** — Conversion dédiée MKV vers MP4, si le navigateur sait lire le fichier
+- [x] Conversion dédiée MOV vers MP4 (27 décembre 2026, copie sans perte quand le codec va dans un MP4, ProRes refusé, tests `vague7 remuxa` et `remuxb`)
+- [x] Conversion dédiée MKV vers MP4 (27 décembre 2026, même principe, son DTS refusé, tests `vague7 remuxa`, `remuxb` et `remux-refus`)
 - [x] Conversion dédiée WebM vers MP4 (27 décembre 2026, test `vague2 convertir`)
 - [x] Fusionner des PDF (27 décembre 2026, test `ajouts pdf`)
 - [x] Scinder des PDF (27 décembre 2026, test `ajouts pdf`)
@@ -267,7 +269,7 @@ Les projets restent locaux par défaut. Le coffre du Club permet de sauvegarder 
 - [x] Créer des kits de marque (27 décembre 2026, test `vague2 design`)
 - [x] Regrouper logos, couleurs et polices d’une marque (27 décembre 2026, test `vague2 design`)
 - [x] Gérer plusieurs identités visuelles (27 décembre 2026, test `vague3 marque`)
-- [ ] **Partiel** — Gestion des comptes et des espaces utilisateurs. Art dispose déjà d’un accès administrateur et d’une connexion Google sur liste autorisée.
+- [x] Gestion des comptes et des espaces utilisateurs (27 décembre 2026, nom, quota, date de fin, suspension, dernière visite, sessions, effacement des données, test Go `TestEspaces`)
 
 Référence — [Comparatif des offres](https://picsart.com/pricing/)
 
@@ -292,7 +294,7 @@ Le Club est limité aux comptes autorisés de l’instance Art. Les tests utilis
 - [x] Participer à des concours créatifs (27 décembre 2026, test `club`)
 - [x] Voter pour des créations (27 décembre 2026, test `club`)
 - [x] Attribuer des récompenses de concours (trophée du concours) (27 décembre 2026, test `club`)
-- [ ] Participer à des campagnes rémunérées
+- [x] Participer à des campagnes rémunérées (27 décembre 2026, brief, candidature, livraison, validation ; le paiement se fait hors d’Art, test Go `TestCampagnes`)
 - [x] Publier et partager ses stickers personnalisés (27 décembre 2026, test `club`)
 
 Références — [Découverte](https://support.picsart.com/hc/en-us/articles/35449622554141-How-to-navigate-the-home-page-and-discover-section-on-Picsart) · [Spaces](https://support.picsart.com/hc/en-us/articles/10966324422429-What-are-Spaces) · [Concours](https://support.picsart.com/hc/en-us/articles/34832256087325-How-to-participate-in-Picsart-challenges) · [Earn](https://picsart.com/earn/)
@@ -302,15 +304,15 @@ Références — [Découverte](https://support.picsart.com/hc/en-us/articles/354
 - [ ] Générer des photos de produits
 - [ ] Générer des décors commerciaux
 - [x] Générer des campagnes publicitaires (Campagnes publicitaires composées localement à partir des informations saisies, 27 décembre 2026, test `vague4 campagne`)
-- [ ] Générer des publicités avec avatars
-- [ ] Générer du contenu de type UGC
+- [x] Générer des publicités avec avatars (27 décembre 2026, personnage dessiné, sans IA ni voix de synthèse, test `vague7 pub`)
+- [x] Générer du contenu de type UGC (27 décembre 2026, 8 formats à remplir avec ses propres clips et mots, aucun témoignage inventé, test `vague7 prougc`)
 - [x] Décliner une publicité en variantes (Deux mises en page par format et par langue, 27 décembre 2026, test `vague4 campagne`)
 - [x] Adapter automatiquement des visuels en plusieurs langues (Adaptation des campagnes entre français et anglais avec conservation de la marque, 27 décembre 2026, test `vague4 campagne`)
 - [x] Générer des noms d’entreprise (Suggestions par modèles de phrases, 27 décembre 2026, test `vague4 texte`)
 - [x] Générer des descriptions commerciales (Suggestions par modèles de phrases, 27 décembre 2026, test `vague4 texte`)
 - [x] Générer des textes publicitaires (Suggestions par modèles de phrases, 27 décembre 2026, test `vague4 texte`)
 - [x] Générer des profils d’audiences marketing (Hypothèses à tester, sans données de marché, 27 décembre 2026, test `vague4 texte`)
-- [ ] Automatiser la création de campagnes dans un studio marketing
+- [x] Automatiser la création de campagnes dans un studio marketing (27 décembre 2026, calendrier, visuels, textes par modèles, CSV et agenda, sans modèle de langage, test `vague7 marketing`)
 
 Référence — [Picsart AI](https://picsart.com/ai/)
 

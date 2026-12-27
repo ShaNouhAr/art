@@ -96,7 +96,7 @@ export function changed() { emit('render'); }
 
 export const usedBitmaps = d => {
   const s = new Set();
-  for (const l of d.layers) { if (l.bmp) s.add(l.bmp); if (l.mask) s.add(l.mask); }
+  for (const l of d.layers) { if (l.bmp) s.add(l.bmp); if (l.mask) s.add(l.mask); if (l.zone) s.add(l.zone.m).add(l.zone.b); }
   if (d.bg?.bmp) s.add(d.bg.bmp);
   return s;
 };
@@ -143,7 +143,7 @@ export function addLayer(l, at) {
 }
 export function removeLayer(id) {
   const l = layer(id); if (!l) return;
-  if (l.slot) { l.bmp = null; l.mask = null; l.adj = l.lut = l.efx = null; }
+  if (l.slot) { l.bmp = null; l.mask = null; l.zone = null; l.adj = l.lut = l.efx = null; }
   else ed.doc.layers = ed.doc.layers.filter(x => x.id !== id);
   ed.sel = null; emit('select'); commit();
 }
