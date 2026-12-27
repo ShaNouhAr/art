@@ -1,4 +1,4 @@
-// Ergonomie : node test/vague8.cjs <direct|quitte|navigue|effets|retouche|montage>
+// Ergonomie : node test/vague8.cjs <direct|quitte|navigue|effets|retouche|montage|modeles>
 const assert=require('node:assert/strict'),fs=require('node:fs'),W=process.argv[2],S=__dirname+'/../static/samples/';
 require('../tools/t.cjs').run(async T=>{const p=T.p,w=t=>p.waitForTimeout(t),D=id=>p.click(`.dock [data-id="${id}"]`),hi=()=>p.evaluate(()=>__art.ed.hi),sel=()=>p.evaluate(()=>{const e=__art.ed;return e.doc.layers.find(l=>l.id===e.sel)});
  const ouvre=async()=>{await T.pick('.drop',S+'1.jpg');await p.waitForSelector('#editor:not([hidden])');await w(500)};
@@ -43,6 +43,12 @@ require('../tools/t.cjs').run(async T=>{const p=T.p,w=t=>p.waitForTimeout(t),D=i
   await T.act('Montage',['a','b'].map(n=>__dirname+`/out/src-${n}.webm`));await p.waitForFunction(()=>window.__mtg&&__mtg.p.clips.length>1&&document.querySelector('.mvide').hidden);await w(500);const R=n=>p.click(`.mpan .round:has(.lb:text-is("${n}"))`);
   for(const [n,o] of [['Recadrer','cadre'],['Ajuster','lumiere'],['Effets','effets']]){await R(n);await w(300);assert(await p.locator(`.mpan [data-o=${o}].on`).count(),n);await p.click('.mret');await w(200)}
   await R('Audio');assert.equal(await p.locator('.mpan .round').count(),4);await R('Musique');await w(200);assert(await p.isVisible('.mzone >> text=Choisir une musique'));await p.click('.mret');await T.pick('.mplus',__dirname+'/out/src-a.webm');await p.waitForFunction(()=>__mtg.p.clips.length===3);
+ }
+ if(W==='modeles'){
+  await p.waitForTimeout(1500);await T.shot('8-modeles-accueil');await p.click('[data-go=decouvrir]');await p.locator('.voir .pill,.chr .pill').filter({hasText:'Modèles'}).first().click();await w(2500);await T.shot('8-modeles-decouvrir');
+  await p.click('.tpl[aria-label="Modèle Avant et après"]');await p.waitForSelector('#editor:not([hidden])');await w(700);let e=await T.st();assert(e.layers.filter(l=>l.slot).every(l=>l.bmp),'photos d’exemple');await T.shot('8-modele-ouvert');
+  const a=e.layers[0].bmp,q=await p.evaluate(()=>{const v=__art.ed.view,r=document.querySelector('.stage-cv').getBoundingClientRect();return[r.left+v.x+266*v.k,r.top+v.y+520*v.k]});await p.mouse.click(...q);await w(300);await T.pick('[data-id=replace]',T.ph('p64'));await w(900);e=await T.st();assert.notEqual(e.layers[0].bmp,a);await T.shot('8-modele-remplace');await T.sort();await p.waitForSelector('#home:not([hidden])');await w(900);
+  await p.evaluate(()=>document.querySelector('.tpl[aria-label="Modèle Carrousel de 5 pages"]').click());await p.waitForFunction(()=>document.querySelectorAll('.dlg.pres .ppage').length>=5,null,{timeout:30000});await w(600);await T.shot('8-modele-carrousel');
  }
  console.log('VAGUE8 OK',W);
 },{desk:process.argv.includes('desk')});

@@ -10,7 +10,7 @@ import { initEditor, openTool, endTool, toolOpen, chercheOutils, DEPUIS_PHOTO } 
 import './tools/crop.js'; import './tools/photo.js'; import './tools/brush.js'; import './tools/face.js'; import { copieStyle } from './tools/plus.js'; import './tools/decor.js'; import './tools/replay.js'; import './tools/expand.js'; import './tools/fondvert.js'; import './tools/couleur.js'; import './tools/ia.js'; import './tools/design.js'; import './tools/morceaux.js';
 import { addPhotos, setPhoto, FORMATS, formatThumb } from './tools/objects.js';
 import { newCollage, miniLayout, layoutsFor } from './collage.js'; import { collageLibre } from './libre.js';
-import { TEMPLATES, buildTemplate } from './templates.js';
+import { TEMPLATES, RUBRIQUES, buildTemplate, pagesModele } from './templates.js';
 import { renderDoc, dropCaches } from './render.js';
 import { fit, placeDoc } from './stage.js';
 import { anime, envol, calme } from './mouv.js';
@@ -180,22 +180,23 @@ function buildHome() {
   const file = []; let cours = false; const suite = async () => { if (cours) return; cours = true; while (file.length) { try { await file.shift()(); } catch (e) { console.error(e); } await new Promise(r => setTimeout(r)); } cours = false; };
   const jobs = new Map(), io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; io.unobserve(e.target); file.push(jobs.get(e.target)); suite(); }), { rootMargin: '300px' });
   const pose = (box, el, job) => { if (!calme()) { el.classList.add('attend'); vus.observe(el); } box.append(el); jobs.set(el, job); io.observe(el); };
-  const groupes = { Tous: null, Événements: ['soiree','anniv','concert4','marche4'], Commerce:['soldes','menu4','marche4'], Réseaux:['story','mini','citation','duo','film'], 'Rétro':['polas','film','menu4'], 'Style éditorial':['duet4','mag','grille','polas','arche'] };
-  const tri = rail(Object.keys(groupes).map((nom,i)=>pill(nom,e=>{
-    for(const b of tri.querySelectorAll('button.pill')) b.setAttribute('aria-pressed',String(b===e.currentTarget));
-    [...tpl.children].forEach((el,j)=>{el._hors=el.hidden=!!groupes[nom]&&!groupes[nom].includes(TEMPLATES[j].id);});
-    tpl.scrollLeft=0;
-  },{on:i===0})), 'tritpl');
+  const tri = rail(['Tous', ...RUBRIQUES].map((nom, i) => pill(nom, e => {
+    for (const b of tri.querySelectorAll('button.pill')) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+    [...tpl.children].forEach((el, j) => { el._hors = el.hidden = i > 0 && TEMPLATES[j].g !== nom; });
+    tpl.scrollLeft = 0;
+  }, { on: i === 0 })), 'tritpl');
   tpl.before(tri);
-  TEMPLATES.forEach(t => { const c = document.createElement('canvas'), k = 440 / t.h; c.width = Math.round(t.w * k); c.height = 440; const b = h('button.tpl', { type: 'button', 'aria-label': 'Modèle ' + t.n, style: { aspectRatio: `${t.w}/${t.h}` }, onclick: async () => { loadDoc(await buildTemplate(t)); enter(c); } }, c); pose(tpl, h('figure', { 'data-n': plat(t.n) }, b, h('figcaption', {}, t.n)), () => preview(t, c)); });
+  TEMPLATES.forEach(t => { const c = document.createElement('canvas'), k = 440 / t.h; c.width = Math.round(t.w * k); c.height = 440; const b = h('button.tpl', { type: 'button', 'aria-label': 'Modèle ' + t.n, style: { aspectRatio: `${t.w}/${t.h}` }, onclick: () => ouvreModele(t, c) }, c); pose(tpl, h('figure', { 'data-n': plat(t.n + ' ' + t.g) }, b, h('figcaption', {}, t.n)), () => preview(t, c)); });
   const tuile = (box, n, i, tool, id, passes, cls) => { const c = document.createElement('canvas'); c.width = 400; c.height = 400; pose(box, h('button.fxc', { type: 'button', class: cls, 'aria-label': n, 'data-n': plat(n), onclick: start(tool, id) }, c, h('span', {}, n)), async () => { const s = await sample(i % 5), q = Math.min(s.width, s.height), z = document.createElement('canvas'); z.width = z.height = 400; z.getContext('2d').drawImage(s, (s.width - q) / 2, (s.height - q) / 2, q, q, 0, 0, 400, 400); c.getContext('2d').drawImage(run(z, passes()), 0, 0); }); };
   [...VEDETTES.map(id => FX.find(f => f.id === id)), ...FX.filter(f => !VEDETTES.includes(f.id))].forEach((f, i) => tuile(fxg, f.n, [0, 2, 4, 3, 1][i % 5], 'fx', f.id, () => fxPasses({ id: f.id, p: {} }), i > 7 ? 'plus' : ''));
   LOOKS.forEach((f, i) => tuile(lkg, f.n, i, 'looks', f.id, () => [lutPass(f.id, f.f, 1)], i > 7 ? 'plus' : '')); regle();
 }
+async function ouvreModele(t, c) {
+  busy.show('Ouverture du modèle…'); let D; try { D = await pagesModele(t); } finally { busy.hide(); }
+  if (t.pages) return ouvrePres(await creePres(D, t.n)); loadDoc(D[0]); enter(c); toast('Touche une photo pour la remplacer, un texte pour le modifier.');
+}
 async function preview(t, cv) {
-  const d = await buildTemplate(t); let i = 0; const ids = [];
-  for (const l of d.layers) if (l.slot) { const n = t.ex[i++]; if (n == null) continue; l.bmp = addBitmap(await sample(n), true); ids.push(l.bmp); if (t.id === 'duo' && i === 1) l.adj = { sa: -.7, co: -.25, ex: -.12 }; }
-  const c = renderDoc(d, cv.height / d.h, { full: 'proxy' }); cv.getContext('2d').drawImage(c, 0, 0, cv.width, cv.height); if (!ed.doc) ids.forEach(b => bitmaps.delete(b));
+  const k = cv.height / t.h, d = await buildTemplate(t, k), c = renderDoc(d, k, { full: 'proxy' }); cv.getContext('2d').drawImage(c, 0, 0, cv.width, cv.height); for (const l of d.layers) if (l.bmp) bitmaps.delete(l.bmp);
 }
 let RECENTS = [], tourH = 0;
 const supprimer = (titre, txt, fn) => { const d = dialog(titre, h('p', {}, txt), [pill('Garder', () => d.close(), { cls: 'big' }), pill('Supprimer', async () => { d.close(); await fn(); paintHome(); }, { cls: 'big danger' })]); };

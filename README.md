@@ -14,7 +14,7 @@
 - Mouvement, dispersion, coulures, textures, reflets, bulles de BD, bordures et pinceaux décoratifs
 - Correction manuelle des boutons, atténuation des cernes et des rides, couleur des yeux
 - Replay avec six recettes intégrées et enregistrement de recettes personnelles sur l’appareil
-- Collage, 16 modèles, texte, 1615 stickers, formes, cadres, dessin, QR codes
+- Collage, 32 modèles prêts à remplir (réseaux, commerce, événements, vidéo, pratique), texte, 1615 stickers, formes, cadres, dessin, QR codes
 - Animation des photos, textes et stickers, exportée en GIF ou en vidéo MP4
 - Anonymisation : visages repérés automatiquement, puis floutés, pixelisés ou cachés
 - Traitement par lot : même style, même format et même filigrane sur plusieurs photos, téléchargées en ZIP
@@ -55,7 +55,7 @@ Depuis un navigateur Android, le lien **Installer APK** télécharge Art. L’in
 - **Pub avec personnage** anime un présentateur dessiné autour de ton produit. **Studio marketing** prépare un calendrier de publications : visuels, textes à relire, tableur et agenda dans un ZIP.
 - **Outils → Zone active** limite réglages, filtres, effets et retouches aux cheveux, au visage, aux vêtements, au ciel ou à une zone tracée. Un recadrage ou un pivot fige d'abord le résultat.
 - **Outils → Morceaux** sépare en calques ce qui est posé sur un fond transparent ou uni, ou ce que tu entoures.
-- **Collage libre** place 2 à 20 photos entières selon 14 compositions. **Banque libre** propose 148 photos CC0 et 20 vidéos CC0 ou du domaine public.
+- **Collage libre** place 2 à 20 photos entières selon 14 compositions. **Banque libre** propose 178 photos CC0 et 20 vidéos CC0 ou du domaine public.
 - **Club → Campagnes** gère un brief, les candidatures, les livraisons et la validation. Art ne transporte jamais d'argent : le paiement se fait ailleurs et chaque côté le confirme.
 - **Administration → Comptes** règle le nom, la taille du coffre, la date de fin, la suspension et l'effacement des données en ligne d'un compte.
 
@@ -201,7 +201,7 @@ Tout se règle dans l'application, connecté en administrateur : Administration 
 - [pdf-lib](https://pdf-lib.js.org) (MIT) et [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) : PDF
 - [lamejs](https://github.com/shijinyu/lamejs) et [libheif](https://github.com/strukturag/libheif) (LGPL 3, textes dans `static/mp3/` et `static/heic/` après compilation) : MP3 et HEIC, chargés à part et remplaçables
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT), [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT), [Phosphor](https://phosphoricons.com) (MIT), polices [Fontsource](https://fontsource.org) (OFL)
-- Banque libre : photos de [StockSnap](https://stocksnap.io) (CC0), vidéos de [Wikimedia Commons](https://commons.wikimedia.org) (CC0 ou domaine public) ; auteur et source de chaque média dans `src/banque.json`
+- Banque libre : photos de [StockSnap](https://stocksnap.io) et d’Unsplash avant 2017, par Wikimedia Commons (CC0), vidéos de [Wikimedia Commons](https://commons.wikimedia.org) (CC0 ou domaine public) ; auteur et source de chaque média dans `src/banque.json`
 - Photos d'exemple sur [Unsplash](https://unsplash.com) : Alexander Shustov, Roksolana Zasiadko, André Spieker, Alexey Topolyanskiy, Webvilla
 
 ## Licence

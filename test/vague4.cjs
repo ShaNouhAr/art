@@ -38,9 +38,9 @@ require('../tools/t.cjs').run(async T=>{
  
  }
  if(W==='ressources'){
- await p.click('[data-go=decouvrir]');await clic('Événements');assert.equal(await p.locator('.tpls figure:visible').count(),4);await clic('Rétro');assert.equal(await p.locator('.tpls figure:visible').count(),3);await clic('Tous');
+ await p.click('[data-go=decouvrir]');await clic('Événements');assert.equal(await p.locator('.tpls figure:visible').count(),8);await clic('Vidéo');assert.equal(await p.locator('.tpls figure:visible').count(),4);await clic('Tous');
  await p.click('.nav .plus');await p.click('.crp .act:has(b:text-is("Toile vierge"))');await p.waitForSelector('.fmtg .fmtb');assert.equal(await p.locator('.fmtg .fmtb:visible').count()>=18,true);await p.reload();await p.waitForSelector('.nav .plus');
- const n=await p.evaluate(async()=>{for(const t of __art.TEMPLATES.slice(-4)){const d=await __art.buildTemplate(t);if(!d.layers.length||!__art.renderDoc(d,.2).width)throw Error(t.n)}return __art.TEMPLATES.length});assert(n>=16);
+ const n=await p.evaluate(async()=>{for(const t of __art.TEMPLATES.slice()){const d=await __art.buildTemplate(t);if(!d.layers.length||!__art.renderDoc(d,.2).width)throw Error(t.n)}return __art.TEMPLATES.length});assert.equal(n,32);
  await p.click('[data-go=accueil]');await T.open('p1015');
  for(const [id,noms] of [['bg',['Marées','Damier ondulé','Vinyle','Éclipse']],['frame',['Viseur','Perles','Piste','Rubans']],['texture',['Lin','Reflets d’eau','Stries','Orbites']]]){
  await p.evaluate(id=>__art.openTool(id),id);await p.waitForTimeout(400);

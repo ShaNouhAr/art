@@ -199,7 +199,7 @@ Référence — [Catalogue créatif](https://picsart.com/ai/)
 | Ressource | Art au relevé | Picsart selon ses pages publiques |
 |---|---|---|
 | Stickers | 1 591 | Plus de 60 millions annoncés |
-| Modèles | 12 pour l’image, 35 pour la vidéo | Des milliers |
+| Modèles | 32 pour l’image, 35 pour la vidéo | Des milliers |
 | Polices | 390 | Des centaines |
 | Banque de photos | 148 | Millions de ressources photo et vidéo |
 | Banque vidéo | 20 | Disponible |
@@ -217,7 +217,7 @@ Référence — [Catalogue créatif](https://picsart.com/ai/)
 - [x] Enrichir les textures (Quatre textures supplémentaires, 27 décembre 2026, test `vague4 ressources`)
 - [x] Enrichir les cadres (Quatre cadres supplémentaires, 27 décembre 2026, test `vague4 ressources`)
 - [x] Enrichir les stickers (24 badges vectoriels supplémentaires, 27 décembre 2026, test `vague4 ressources`)
-- [x] Enrichir les modèles (Quatre modèles photo supplémentaires, 27 décembre 2026, test `vague4 ressources`)
+- [x] Enrichir les modèles (32 modèles photo en cinq rubriques, 27 décembre 2026, tests `vague4 ressources` et `vague8 modeles`)
 
 Références — [Application Android](https://play.google.com/store/apps/details?id=com.picsart.studio&hl=en) · [Offres de Picsart](https://picsart.com/pricing/)
 
